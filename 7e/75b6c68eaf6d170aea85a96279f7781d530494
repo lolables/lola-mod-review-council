@@ -1,0 +1,30 @@
+module/agents/divisor-adversary-code.md
+  s_4e8e22e80ddd3b::t_86d53ac36089b3 105
+module/agents/divisor-testing-code.md
+  s_4e8e22e80ddd3b::t_86d53ac36089b3 84
+module/skills/review-council/references/severity.md
+  s_4e8e22e80ddd3b::t_06c0058ea52d17 37-42
+module/skills/review-council/references/lang-go.md
+  s_4e8e22e80ddd3b::t_86d53ac36089b3 49
+module/skills/review-council/references/lang-typescript.md
+  s_4e8e22e80ddd3b::t_86d53ac36089b3 43
+module/tests/test-rc-doc-guards.sh
+  s_4e8e22e80ddd3b::t_c1913cae283e0d 4008-4012,4023-4045
+  s_4e8e22e80ddd3b::t_865477fac0a7f7 4046-4048
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7e75b6c68eaf6d170aea85a96279f7781d530494",
+  "prompts": {},
+  "sessions": {
+    "s_4e8e22e80ddd3b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6370477-321c-4015-9a9b-164771e49660",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

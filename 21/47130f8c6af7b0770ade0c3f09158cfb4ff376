@@ -1,0 +1,18 @@
+CHANGELOG.md
+  h_4db53f42b9be42 8-56
+VERSION
+  h_4db53f42b9be42 1
+module/skills/review-council/VERSION
+  h_4db53f42b9be42 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2147130f8c6af7b0770ade0c3f09158cfb4ff376",
+  "prompts": {},
+  "humans": {
+    "h_4db53f42b9be42": {
+      "author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}

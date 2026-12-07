@@ -40,6 +40,7 @@ Patterns each persona checks for in a TypeScript change. They are prompts to loo
 | Persona | Detection Hints |
 |---------|-----------------|
 | Guard | Check for `any` type usage; missing strict mode; barrel export cycles |
+| Adversary | Check for `err.stack` or raw `err.message` sent in an HTTP response; Express apps relying on the default error handler, which sends the stack unless `NODE_ENV=production` |
 
 ## Custom Rules
 

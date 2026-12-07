@@ -21,6 +21,7 @@ Patterns each persona checks for in a Java change. They are prompts to look, not
 | Persona | Detection Hints |
 |---------|-----------------|
 | Adversary | Check for SQL injection via string concatenation in JDBC; deserialization of untrusted data; hardcoded credentials |
+| Adversary | Check for `e.printStackTrace(response.getWriter())` or `e.getMessage()` written in an HTTP response; Spring Boot `server.error.include-stacktrace` or `server.error.include-message` set to `always` in shipped config |
 | Guard | Check for god classes (>500 lines); deep inheritance hierarchies (>3 levels); package-level circular dependencies |
 
 ## Custom Rules

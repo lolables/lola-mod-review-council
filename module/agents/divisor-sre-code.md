@@ -117,6 +117,8 @@ Before finalizing, review every finding against red flags and rationalization ta
 
 - Meaningful exit codes (0 for success, non-zero for distinct failure modes)?
 - Error messages actionable — tell user what went wrong AND what to do?
+- Known failure modes (bad input, missing file or setting, permission denied, unreachable dependency) caught and reported with what failed and the exact fix: command, flag, file or setting to change?
+- Stack trace only in verbose or debug mode, or for a failure the code did not anticipate — and then after a one-line summary saying how to report it? A trace leaking to an untrusted client is Adversary's; a trace shown to the operator is yours.
 - Structured output (JSON or machine-parseable format) for automation or CI integration?
 - Version and build metadata embedded for troubleshooting?
 - Long-running operations provide progress feedback?
@@ -169,6 +171,7 @@ When project has generated assets (lockfiles, compiled outputs, bundled artifact
 | CI workflow duplicating local task runner logic                               | MEDIUM   |
 | Missing migration path for format/interface change                            | MEDIUM   |
 | Non-actionable error message at user-facing boundary                          | MEDIUM   |
+| Known failure surfaces as a raw stack trace instead of the fix                | MEDIUM   |
 | Hardcoded path that should be parameterized                                   | MEDIUM   |
 | Missing operational documentation for new feature                             | LOW      |
 | Optional observability enhancement (structured output, debug mode)            | LOW      |
@@ -204,6 +207,7 @@ All mean: go back to Phase 1 and re-read files.
 | "The CI will catch build problems"             | CI not updated to match local automation creates false safety net. Makefile target CI does not run means CI not catching what you think it catches.                 |
 | "Generated files don't need to be checked in"  | Project checks them in means they are part of build contract. Stale generated files cause build failures, test flakes, runtime bugs hard to diagnose.               |
 | "Error messages are an implementation detail"  | Error messages are primary debugging interface for users and operators. Non-actionable errors ("error: operation failed") waste support time.                       |
+| "The traceback says what went wrong"           | It says where the code was, not what the user should change. A known failure gets a message naming the fix; the traceback is for verbose mode and for bugs.         |
 | "We'll add migration support later"            | Users on old format discover breaking change when workflow breaks. Migration paths cost less to build alongside change than to retrofit.                            |
 | "Each row cites its source and was verified"   | A "verified on" date shows the value can change. The citation helps maintainers; a user hit by the upstream change still has no fix short of a rebuild.             |
 

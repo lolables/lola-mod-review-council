@@ -102,6 +102,8 @@ Covers OWASP A03:2021 (Injection). SQL, command, LDAP, XPath, YAML, template inj
 
 Error wrapping with context at security boundaries, I/O failure handling, unrecoverable failure modes used for expected errors, unchecked type conversions at system boundaries. Covers OWASP A09:2021 (Security Logging and Monitoring Failures) where errors at security boundaries swallowed — failed auth check logging nothing is monitoring gap. Defer to convention pack calibration notes for language-specific patterns (e.g., Go nil-pointer handling, TypeScript strict null checks).
 
+Error detail leaking to untrusted clients: CWE-209 (Generation of Error Message Containing Sensitive Information), OWASP A05:2021 (Security Misconfiguration). Stack trace, raw exception text, SQL error or internal path written to an HTTP response, API payload or rendered page by default; framework debug mode (debug pages, verbose error handlers) on in shipped configuration or on when an env var is unset. Trace from request input to the response that carries the detail, and cite where the default comes from. Not a finding: detail logged server-side; detail shown only behind an explicit opt-in that defaults off; generic message with a correlation ID. The standard language behavior the dispatch prompt excuses is raising the error, not showing its trace to a client.
+
 ### 4. Supply Chain and Dependency Security
 
 Covers OWASP A06:2021 (Vulnerable and Outdated Components) and NIST SSDF PW.4 (Verify Acquired Software). Known CVEs in dependencies, unpinned dependency versions, CI/CD action pinning (commit SHAs, not mutable tags), CI secret scoping. Pack-dependent for language-specific dependency management patterns.
@@ -153,6 +155,7 @@ Severity per `severity.md`. Change introduces fail-open default — new, or exis
 | Weakened security CI gate without documented justification               | HIGH     |
 | Known CVE in direct dependency                                           | HIGH     |
 | Fail-open default introduced by change on auth/TLS/limit path (CWE-1188) | HIGH     |
+| Stack trace or internal detail sent to client by default (CWE-209)       | HIGH     |
 | Missing error context wrapping in security-relevant path                 | MEDIUM   |
 | Unchecked type conversion at system boundary (CWE-704)                   | MEDIUM   |
 | Missing symlink loop guard when following symlinks (CWE-59)              | MEDIUM   |
@@ -180,6 +183,7 @@ Catch yourself doing any of these, stop and correct:
 - Calling public identifiers (client IDs, public keys, non-secret configuration) "secrets"
 - Producing abstract advice ("input should be validated") without pointing to specific unvalidated input and specific sink it reaches
 - Reporting fail-open default without citing where default comes from or search proving none exists
+- Flagging a trace a local CLI prints to its own operator as disclosure — no trust boundary crossed; whether the message is usable is Operator's
 
 All mean: go back to Phase 1 and re-read files.
 

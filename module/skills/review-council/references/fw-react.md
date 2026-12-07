@@ -46,6 +46,7 @@ Patterns each persona checks for in a React change. They are prompts to look, no
 |---------|-----------------|
 | Guard | Check for prop drilling (props passed through 3+ component levels unchanged); god components (>200 lines or >5 state hooks with mixed concerns); circular module imports |
 | Adversary | Check for `dangerouslySetInnerHTML` with unsanitized input; missing error boundary components (crash propagation risk); inline event handlers with user data; missing CSRF tokens on forms |
+| Adversary | Check for error boundaries or catch blocks rendering `error.stack` or raw `error.message` to the user outside development builds |
 | Tester | Check for tests that mock everything (no integration coverage); missing accessibility attribute tests |
 
 ## Custom Rules

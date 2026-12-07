@@ -21,6 +21,7 @@ Patterns each persona checks for in a Python change. They are prompts to look, n
 | Persona | Detection Hints |
 |---------|-----------------|
 | Adversary | Check for `eval()`/`exec()` with user input; `pickle.loads()` on untrusted data; `subprocess.call(shell=True)` with string formatting; hardcoded secrets |
+| Adversary | Check for `traceback.format_exc()`, `str(e)` or `repr(e)` returned in an HTTP response; `app.run(debug=True)` (Werkzeug debugger), Django `DEBUG = True` or `FastAPI(debug=True)` on in shipped settings or when an env var is unset |
 | Guard | Check for circular imports; mutable default arguments; missing `__init__.py` exports; god modules (>500 lines) |
 | Tester | Check for `assert True` tautologies; broad `except: pass` in test setup; missing edge-case tests for off-by-one errors |
 

@@ -1,0 +1,19 @@
+module/tests/test-rc-doc-guards.sh
+  s_a9fb773201525d::t_f2f718e84bbc75 3960,3977-3978,4006
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b32a81785666f48d66ad4818086d5b63913eb890",
+  "prompts": {},
+  "sessions": {
+    "s_a9fb773201525d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "342a9d72-cdb6-420b-8c6b-3ead8e2436f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

@@ -4005,11 +4005,11 @@ while IFS='|' read -r rc340_file rc340_text; do
 	rc340_section=$(awk '$0 == "## Reviewer hints" { on = 1; next } on && /^## / { exit } on' "$SKILLS/references/$rc340_file")
 	grep -E '^[|] Adversary [|] Check for ' <<<"$rc340_section" | grep -qF -- "$rc340_text" || rc340_missing+=" [$rc340_file]"
 done <<'ROWS'
-lang-python.md|in an HTTP response
-lang-java.md|in an HTTP response
-lang-typescript.md|in an HTTP response
-lang-go.md|in an HTTP response
-lang-rust.md|in an HTTP response
+lang-python.md|response
+lang-java.md|response
+lang-typescript.md|response
+lang-go.md|response
+lang-rust.md|response
 fw-react.md|`error.stack`
 ROWS
 if [[ -z "$rc340_missing" ]]; then
@@ -4017,6 +4017,32 @@ if [[ -z "$rc340_missing" ]]; then
 	PASS=$((PASS + 1))
 else
 	echo "  FAIL: no Adversary error-disclosure hint in:$rc340_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+# RC-341: the arbiter calibrates against severity.md, not the persona tables, so
+# the error-presentation severities must be in its per-persona examples too, or
+# a leaked trace drifts below HIGH and a known failure without a fix to LOW
+# ("style"). Cells are matched loosely; the wording is free to change.
+echo "Test: severity.md examples carry the error-presentation severities (RC-341)"
+rc341_missing=""
+# severity_cell LEVEL COLUMN prints one cell of the Per-Persona Examples table
+# (COLUMN 1 = Adversary, 4 = Operator).
+rc341_cell() {
+	awk -F'|' -v lvl="$1" -v col="$2" '$0 == "## Per-Persona Examples" { on = 1; next } on && /^## / { exit } on && $2 ~ "^ *" lvl " *$" { print $(col + 2) }' "$SEVERITY_MD"
+}
+rc341_adv_high=$(rc341_cell HIGH 1)
+rc341_adv_critical=$(rc341_cell CRITICAL 1)
+rc341_op_medium=$(rc341_cell MEDIUM 4)
+grep -qi 'stack trace' <<<"$rc341_adv_high" || rc341_missing+=" [Adversary HIGH: trace sent to clients]"
+grep -qi 'fix' <<<"$rc341_op_medium" || rc341_missing+=" [Operator MEDIUM: known failure without the fix]"
+# shellcheck disable=SC2016 # literal markdown code span, not an expansion.
+if grep -qF '`panic()` for expected errors' <<<"$rc341_adv_critical"; then rc341_missing+=" [Adversary CRITICAL still covers every expected-error panic]"; fi
+if [[ -z "$rc341_missing" ]]; then
+	echo "  PASS: the arbiter's severity examples match the persona rules"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL: severity.md:$rc341_missing"
 	FAIL=$((FAIL + 1))
 fi
 

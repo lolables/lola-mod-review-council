@@ -1,0 +1,19 @@
+README.md
+  s_e892b0c897342e::t_f6c1ea262e8337 984-991
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f0db8152dcb0ece8a827e1e3c45ee0ba93cd67ec",
+  "prompts": {},
+  "sessions": {
+    "s_e892b0c897342e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a3ececb6-1ecb-451a-a458-b95b3e4b6760",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Trevor Vaughan <peiriannydd@gmail.com>"
+    }
+  }
+}

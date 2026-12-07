@@ -90,6 +90,7 @@ Before finalizing, review every finding against red flags and rationalization ta
 ### 2. Operational Requirements
 
 - Do specs define observable behaviors (logging, error reporting, exit codes)?
+- For each known failure, do specs define the message the user sees and the fix it names? Do they state when stack traces appear (verbose mode or unanticipated failures only, never to an untrusted client)?
 - Are failure modes enumerated with expected system behavior for each?
 - Are recovery procedures specified for each failure mode?
 - Are performance requirements quantified (latency, throughput, resource limits)?

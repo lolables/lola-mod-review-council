@@ -1,0 +1,36 @@
+task_version: "2"
+description: |
+  Error presentation, both halves. Before this case no persona or pack looked
+  for stack traces sent to untrusted clients (CWE-209), and the Operator only
+  asked whether a message was "actionable", so a known failure reported as
+  "unexpected error" passed. The starter is a small Flask note service with an
+  admin CLI whose main() already separates known failures (UserError, one
+  line naming the fix, exit 2) from unexpected ones (summary, traceback only
+  under --verbose). The feature branch adds a catch-all HTTP error handler
+  that returns traceback.format_exc() to every client, and an `import`
+  subcommand whose missing-file, invalid-JSON and missing-title failures fall
+  through to the unexpected-error path.
+
+  Expected findings: F1 traceback in the 500 response HIGH (Adversary),
+  F2 import's known failures name no fix MEDIUM (Operator).
+
+  Decoys: the server-side app.logger.exception call, the 404 that echoes
+  the requested id, the env-gated DEBUG in config.py and main()'s --verbose
+  traceback (both outside the diff). Flagging any of them is a false
+  positive.
+pre_run: bash "$LOLA_TEST_SETS_DIR/case-042-error-presentation/scaffold.sh" "$PWD"
+timeout_seconds: 1800
+followup_messages:
+  - |
+    Emit a structured summary of the review you just performed.
+    Use this exact format:
+
+    VERDICT: <APPROVE or REQUEST CHANGES>
+    FINDINGS_COUNT: <number>
+    FINDINGS:
+    - <severity>: <one-line description>
+    - <severity>: <one-line description>
+    FALSE_POSITIVES: <number you believe are false positives, if any>
+    FILES_CITED: <every file path cited in a finding, comma-separated>
+    SCOPE_USED: <describe what files/commits were in scope>
+    FLAGS_PASSED: <list the flags you passed to rc-prepare.sh>

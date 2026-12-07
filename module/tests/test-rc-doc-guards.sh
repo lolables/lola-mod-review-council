@@ -3948,6 +3948,104 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+# RC-337..340: error presentation. The SRE persona only asked whether a message
+# was "actionable", so a traceback for a missing config file passed (its last
+# line names the error), and no persona or pack looked for stack traces leaking
+# to untrusted clients (CWE-209). Usability is the Operator's, disclosure the
+# Adversary's; both halves must stay.
+echo "Test: the Adversary checks error detail sent to untrusted clients (RC-337)"
+rc337_missing=""
+rc337_criteria=$(awk '/^### 3\. Error Handling/ { on = 1; next } on && /^### / { exit } on' "$ADVERSARY_MD" | tr '\n' ' ' | tr -s ' ')
+grep -qF 'CWE-209' <<<"$rc337_criteria" || rc337_missing+=" [criterion 3 does not name CWE-209]"
+grep -qE '^[|] Stack trace or internal detail sent to client by default [(]CWE-209[)] +[|] HIGH +[|]$' "$ADVERSARY_MD" || rc337_missing+=" [no HIGH CWE-209 severity row]"
+grep -qF 'Flagging a trace a local CLI prints to its own operator as disclosure' <<<"$adversary_flat" || rc337_missing+=" [no red flag handing local CLI traces to the Operator]"
+if [[ -z "$rc337_missing" ]]; then
+	echo "  PASS: CWE-209 criterion, HIGH row and the Operator boundary are present"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL: divisor-adversary-code.md:$rc337_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+echo "Test: the Operator requires known failures to name the fix and keeps traces for verbose or unknown errors (RC-338)"
+rc338_md="$AGENTS/divisor-sre-code.md"
+rc338_flat=$(tr '\n' ' ' <"$rc338_md" | tr -s ' ')
+rc338_missing=""
+for rc338_phrase in 'the exact fix' 'Stack trace only in verbose or debug mode, or for a failure the code did not anticipate' '"The traceback says what went wrong"'; do
+	grep -qF -- "$rc338_phrase" <<<"$rc338_flat" || rc338_missing+=" [$rc338_phrase]"
+done
+grep -qE '^[|] Known failure surfaces as a raw stack trace instead of the fix +[|] MEDIUM +[|]$' "$rc338_md" || rc338_missing+=" [no MEDIUM raw-trace severity row]"
+grep -qE '^[|] Non-actionable error message at user-facing boundary +[|] MEDIUM +[|]$' "$rc338_md" || rc338_missing+=" [non-actionable row lost]"
+if [[ -z "$rc338_missing" ]]; then
+	echo "  PASS: the known/unknown error rule and its severity rows are present"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL: divisor-sre-code.md missing:$rc338_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+echo "Test: spec reviewers ask for the error presentation contract (RC-339)"
+rc339_missing=""
+rc339_sre_flat=$(tr '\n' ' ' <"$AGENTS/divisor-sre-spec.md" | tr -s ' ')
+rc339_adversary_flat=$(tr '\n' ' ' <"$AGENTS/divisor-adversary-spec.md" | tr -s ' ')
+grep -qF 'do specs define the message the user sees and the fix it names' <<<"$rc339_sre_flat" || rc339_missing+=" [divisor-sre-spec.md: per-failure message and fix]"
+grep -qF 'error-detail exposure' <<<"$rc339_adversary_flat" || rc339_missing+=" [divisor-adversary-spec.md: error-detail exposure]"
+if [[ -z "$rc339_missing" ]]; then
+	echo "  PASS: both spec personas ask how errors reach users"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL:$rc339_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+echo "Test: every shipped pack gives the Adversary an error-disclosure hint (RC-340)"
+rc340_missing=""
+# file|text the pack's Adversary error-disclosure row must contain
+while IFS='|' read -r rc340_file rc340_text; do
+	rc340_section=$(awk '$0 == "## Reviewer hints" { on = 1; next } on && /^## / { exit } on' "$SKILLS/references/$rc340_file")
+	grep -E '^[|] Adversary [|] Check for ' <<<"$rc340_section" | grep -qF -- "$rc340_text" || rc340_missing+=" [$rc340_file]"
+done <<'ROWS'
+lang-python.md|response
+lang-java.md|response
+lang-typescript.md|response
+lang-go.md|response
+lang-rust.md|response
+fw-react.md|`error.stack`
+ROWS
+if [[ -z "$rc340_missing" ]]; then
+	echo "  PASS: all six packs carry an Adversary error-disclosure hint"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL: no Adversary error-disclosure hint in:$rc340_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+# RC-341: the arbiter calibrates against severity.md, not the persona tables, so
+# the error-presentation severities must be in its per-persona examples too, or
+# a leaked trace drifts below HIGH and a known failure without a fix to LOW
+# ("style"). Cells are matched loosely; the wording is free to change.
+echo "Test: severity.md examples carry the error-presentation severities (RC-341)"
+rc341_missing=""
+# severity_cell LEVEL COLUMN prints one cell of the Per-Persona Examples table
+# (COLUMN 1 = Adversary, 4 = Operator).
+rc341_cell() {
+	awk -F'|' -v lvl="$1" -v col="$2" '$0 == "## Per-Persona Examples" { on = 1; next } on && /^## / { exit } on && $2 ~ "^ *" lvl " *$" { print $(col + 2) }' "$SEVERITY_MD"
+}
+rc341_adv_high=$(rc341_cell HIGH 1)
+rc341_adv_critical=$(rc341_cell CRITICAL 1)
+rc341_op_medium=$(rc341_cell MEDIUM 4)
+grep -qi 'stack trace' <<<"$rc341_adv_high" || rc341_missing+=" [Adversary HIGH: trace sent to clients]"
+grep -qi 'fix' <<<"$rc341_op_medium" || rc341_missing+=" [Operator MEDIUM: known failure without the fix]"
+# shellcheck disable=SC2016 # literal markdown code span, not an expansion.
+if grep -qF '`panic()` for expected errors' <<<"$rc341_adv_critical"; then rc341_missing+=" [Adversary CRITICAL still covers every expected-error panic]"; fi
+if [[ -z "$rc341_missing" ]]; then
+	echo "  PASS: the arbiter's severity examples match the persona rules"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL: severity.md:$rc341_missing"
+	FAIL=$((FAIL + 1))
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

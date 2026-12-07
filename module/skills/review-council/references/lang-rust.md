@@ -21,6 +21,7 @@ Patterns each persona checks for in a Rust change. They are prompts to look, not
 | Persona | Detection Hints |
 |---------|-----------------|
 | Adversary | Check for `unsafe` blocks without safety comments; unchecked `.unwrap()` on user input; raw pointer arithmetic |
+| Adversary | Check for `{:?}` Debug output of errors or panic payloads returned in an HTTP response body |
 | Guard | Check for unnecessary `clone()` calls; overly broad trait bounds; modules with >500 lines |
 
 ## Custom Rules

@@ -46,6 +46,7 @@ Patterns each persona checks for in a Go change. They are prompts to look, not f
 | Persona | Detection Hints |
 |---------|-----------------|
 | Adversary | Check for `sql.Query`/`sql.Exec` with string interpolation (SQL injection); `exec.Command` with user-controlled arguments (command injection); hardcoded credentials in source |
+| Adversary | Check for `err.Error()` or `debug.Stack()` written in an HTTP response or gRPC status (e.g. `http.Error(w, err.Error(), 500)`) where the error wraps internal paths, queries or upstream responses |
 | Guard | Check for interface pollution (interfaces with >5 methods or single-implementation interfaces); package-level mutable globals; circular package dependencies |
 | Tester | Check for missing error-path tests; table-driven tests that only check the happy path; test helpers that swallow errors. Check for integration tests that assert only `require.NoError` + `require.NotNil` (or `assert.NoError` + `assert.NotNil`) without verifying response struct fields — compare assertion depth across tests in the same file to find inconsistencies |
 

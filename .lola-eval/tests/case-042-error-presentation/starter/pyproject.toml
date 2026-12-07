@@ -1,0 +1,11 @@
+[project]
+name = "notes"
+version = "0.3.0"
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0,<4"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+notes = "notes.cli:main"

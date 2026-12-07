@@ -81,7 +81,7 @@ Structure, naming, arrange/act/assert phases, self-contained fixtures, table-dri
 ### 2. Coverage Completeness
 
 - **Positive paths**: Does test verify documented happy-path contract?
-- **Negative/error paths**: Error conditions tested? Tests verify specific error messages/codes when error behavior is contractual?
+- **Negative/error paths**: Error conditions tested? Tests verify specific error messages/codes when error behavior is contractual? A user-facing error that promises a fix should have a test asserting the message still names it.
 - **Edge cases**: Boundary values, off-by-one, concurrency, resource exhaustion — examples, not mechanical checklist. Reason about what edge cases matter for specific code under review. What inputs would surprise this function? What state combinations are dangerous?
 - **Regression anchors**: Bug fixed? Regression test added? Tests lock down behavior spec defines as critical?
 

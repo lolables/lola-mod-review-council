@@ -90,7 +90,7 @@ Before finalizing, review every finding against red flags and rationalization ta
 
 ### 1. Security Requirements Completeness
 
-Authn/authz, data protection, failure modes, abuse cases documented? Use OWASP Top 10 categories as cross-check: if system handles web/API traffic, spec should address injection prevention, broken access control, cryptographic failures, security misconfiguration at minimum. Reference OWASP ASVS L1 requirements as baseline.
+Authn/authz, data protection, failure modes, abuse cases documented? Use OWASP Top 10 categories as cross-check: if system handles web/API traffic, spec should address injection prevention, broken access control, cryptographic failures, security misconfiguration and error-detail exposure (stack traces or internal errors returned to clients by default, CWE-209) at minimum. Reference OWASP ASVS L1 requirements as baseline.
 
 ### 2. Security Requirement Precision
 

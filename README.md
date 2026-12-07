@@ -981,6 +981,14 @@ keeps the severity its reviewer filed.
 directory. Run `ls .claude/skills/review-council/references/` to confirm the whole directory was copied — every pack,
 not just the language-specific ones.
 
+**Script results look truncated or garbled (incomplete `invalid[]` entries, missing fields)**: A context interceptor —
+a host hook or MCP plugin that indexes large tool output and hands the model a search snippet instead — is active in
+the session that runs the review. The scripts print their results as JSON on stdout, and the orchestrator acts on every
+field (which reviewer to re-dispatch, and why). An interceptor that cuts a result of a few kilobytes breaks that
+contract silently, so a run can stall, skip a re-dispatch, or be misread as failed while it is still going. Run the
+review in a session without such an interceptor. To confirm, run a script by hand, for example
+`rc-extract-verdict.sh <session_dir>`, and compare its output with what the orchestrator saw.
+
 **Curator cannot file issues**: Install and authenticate the `gh` CLI: `gh auth login`. Without authentication, the
 Curator reports documentation gaps as findings instead of filing GitHub issues.
 

@@ -5,6 +5,55 @@ generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org); do not edit it by hand — run
 `task release:bump` instead.
 
+## [0.4.0] - 2026-12-07
+
+### 🚀 Features
+
+- *(prompts)* Dispatch script-assembled prompts with a read receipt
+- *(extract)* Salvage repairable verdicts after the one re-dispatch
+- *(prompts)* Offer each code reviewer its own context-check lines
+- *(extract)* Require code verdicts to echo their bundle's receipt
+- *(prompts)* Name other rounds' files in every batched prompt
+- *(scripts)* Add rc-prepare-dispatch.sh to chain Steps 2.6-2.8
+- *(testing)* Check test doubles against production
+- *(packs)* [**breaking**] Discover language and framework packs from frontmatter
+- *(personas)* Check error presentation and stack-trace disclosure
+
+### 🐛 Bug Fixes
+
+- *(context)* Show reviewers where each file's diff hunks lie
+- *(extract)* Name the receipt prompt path whole in the re-read detail
+- *(prepare)* Stop re-reviews missing replies outside their time window
+- *(comment)* Credit reviewers whose findings were merged into another's
+- *(disposition)* Stop pinning a reply about a fixed finding on another
+- *(batch)* Count declared council accounts' verdicts, as a review does
+- *(disposition)* Carry settled deferrals and kept claims across re-reviews
+- *(ci)* Clear the shellcheck notes and macOS-only test constructs
+- *(ledger)* Render the settled block under jq 1.8.2
+- *(arbiter)* Grade a no-tests finding from the repository's test suite
+- *(test)* Keep the unit shard from leaking into the suites it runs
+- *(prompts)* Keep jq's exit status visible when naming other rounds' files
+- *(severity)* Calibrate error-presentation findings in severity.md
+
+### 🚜 Refactor
+
+- *(delegate)* Trim prompt-template prose that dispatch-prompt.md owns
+- *(skill)* Point to README for the configuration example
+
+### 📚 Documentation
+
+- *(skill)* Run Steps 2.6-2.8 as one wrapper call
+- Debugging update
+
+### 🧪 Testing
+
+- *(assemble-prompts)* Compare the preamble prefix without cmp -n
+
+### ⚙️ Miscellaneous Tasks
+
+- *(test)* Split the degraded layer into one job per hidden tool
+- *(test)* Split the unit layer into three shards per OS
+
 ## [0.3.0] - 2026-11-09
 
 ### 🚀 Features

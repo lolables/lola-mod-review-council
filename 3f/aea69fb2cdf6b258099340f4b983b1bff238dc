@@ -1,0 +1,40 @@
+module/tests/test-rc-forge-adapters.sh
+  s_2d9d8d44e54feb::t_e7c552c3df04a2 762-765,767-769
+module/tests/test-rc-prepare-pr-diff.sh
+  s_2d9d8d44e54feb::t_bb26292682d417 109-110,112-114,128-129,135-136,170-171,186-187
+  s_2d9d8d44e54feb::t_4208047bff1038 1-108,111,117-127,130-134,137-169,172-185,188-201,209-214,216,226-231
+  s_2d9d8d44e54feb::t_29dcfbfeca34cb 115-116,202-208,215,217-225
+module/skills/review-council/scripts/lib/prepare-target.sh
+  s_2d9d8d44e54feb::t_4734704b83fb8d 152-153,155-158
+  s_2d9d8d44e54feb::t_6e6faff0fa1921 139-145,148-149,178-214
+  s_2d9d8d44e54feb::t_a5b771a9f04944 215
+module/skills/review-council/scripts/lib/forge/gitlab.sh
+  s_2d9d8d44e54feb::t_e581321ba4a3c4 141-144,150-157,160
+  s_2d9d8d44e54feb::t_36a08d92d29c41 147,158-159
+module/skills/review-council/references/forge-adapters.md
+  s_2d9d8d44e54feb::t_e01a3e16c29074 24,32-43
+  s_2d9d8d44e54feb::t_eddfa0168cc9d4 44
+module/skills/review-council/scripts/lib/prepare-changes.sh
+  s_2d9d8d44e54feb::t_6e6faff0fa1921 33-34
+module/skills/review-council/scripts/lib/forge/github.sh
+  s_2d9d8d44e54feb::t_d38265513e8c49 19-22
+  s_2d9d8d44e54feb::t_77e8655b161b7b 126
+  s_2d9d8d44e54feb::t_36a08d92d29c41 122,131-132
+  s_2d9d8d44e54feb::t_44b8165d23659f 28-31,125,128-130,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3faea69fb2cdf6b258099340f4b983b1bff238dc",
+  "prompts": {},
+  "sessions": {
+    "s_2d9d8d44e54feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb7ac7cf-29a7-440b-a3a8-60cf2f545356",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

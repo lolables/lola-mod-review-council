@@ -1,0 +1,26 @@
+module/skills/review-council/references/forge-adapters.md
+  s_2d9d8d44e54feb::t_6e5c9647523afc 644-656
+module/tests/test-rc-clone-target.sh
+  s_2d9d8d44e54feb::t_e0556aaa6a4156 1899-1977
+  s_2d9d8d44e54feb::t_44c495be898585 1541-1543
+module/skills/review-council/scripts/rc-clone-target.sh
+  s_2d9d8d44e54feb::t_4d22829412e9cf 626-644
+README.md
+  s_2d9d8d44e54feb::t_6e5c9647523afc 510-513
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f2e14d5abad6be47b840f551ce15375254433bc",
+  "prompts": {},
+  "sessions": {
+    "s_2d9d8d44e54feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb7ac7cf-29a7-440b-a3a8-60cf2f545356",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

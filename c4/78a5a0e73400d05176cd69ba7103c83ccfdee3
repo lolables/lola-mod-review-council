@@ -1,0 +1,34 @@
+module/skills/review-council/scripts/lib/prepare-emit.sh
+  s_2d9d8d44e54feb::t_d081cfb1a20b4a 413-415,426-428
+  s_2d9d8d44e54feb::t_3b3cffac509408 429
+module/skills/review-council/scripts/rc-clone-target.sh
+  s_2d9d8d44e54feb::t_a46ba4e6263b46 96-100,103,105,437-438,471-472,490-491,584-585,622-623,660-661
+  s_2d9d8d44e54feb::t_d974fb60357473 101-102,104,106-108,659
+module/tests/test-rc-clone-target.sh
+  s_2d9d8d44e54feb::t_ba8ca84e679a38 1045-1047,1075-1076,1941,1944
+  s_2d9d8d44e54feb::t_ac4b484527ede9 1079,1100
+README.md
+  s_2d9d8d44e54feb::t_f1d2840f0f40f5 536-540
+module/skills/review-council/SKILL.md
+  s_2d9d8d44e54feb::t_f1d2840f0f40f5 331-335
+module/tests/test-rc-prepare-clone.sh
+  s_2d9d8d44e54feb::t_ba8ca84e679a38 50-89
+module/skills/review-council/scripts/lib/prepare-target.sh
+  s_2d9d8d44e54feb::t_d081cfb1a20b4a 101-103,131-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c478a5a0e73400d05176cd69ba7103c83ccfdee3",
+  "prompts": {},
+  "sessions": {
+    "s_2d9d8d44e54feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb7ac7cf-29a7-440b-a3a8-60cf2f545356",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

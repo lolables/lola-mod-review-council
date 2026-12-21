@@ -1,0 +1,22 @@
+module/skills/review-council/scripts/lib/prepare-target.sh
+  s_2d9d8d44e54feb::t_ea1b75cebd4b4a 188-191
+module/tests/test-rc-prepare-pr-diff.sh
+  s_2d9d8d44e54feb::t_8be93b694d3f5d 29-31,52-55,241-265
+  s_2d9d8d44e54feb::t_cca1cf468a24ea 266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6dd6bc460c32e7c59cd061f7980f4948ee4f0bba",
+  "prompts": {},
+  "sessions": {
+    "s_2d9d8d44e54feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb7ac7cf-29a7-440b-a3a8-60cf2f545356",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

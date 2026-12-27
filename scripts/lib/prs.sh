@@ -26,6 +26,8 @@
 #               with a read-only status script that reports on every open PR,
 #               and a filter it never asked for would lose PRs from its report
 #               rather than save it money.
+#   SINCE       a YYYY-MM-DD date; PRs last updated before it (UTC) are dropped
+#               unclassified. UNSET MEANS no cutoff, for the same reason.
 #
 # PER-PR LOOKUPS FAIL OPEN — an unanswered forge lookup resolves to "this PR needs
 # review", because the cost of a wrong answer is one duplicate review. Two
@@ -48,7 +50,7 @@
 [[ -n "${_RC_PRS_LOADED:-}" ]] && return 0
 _RC_PRS_LOADED=1
 
-# collect_prs -> "<number>\t<headRefOid>" lines on stdout, and one of:
+# collect_prs -> "<number>\t<headRefOid>\t<updatedAt>" lines on stdout, and one of:
 #
 #   0  the lookup answered. Output may still be empty, which means the
 #      repository genuinely has no open PRs.
@@ -193,7 +195,7 @@ declare -A REVIEWED_BY
 declare -A REVIEWED_IS_OURS
 
 # classify_prs <prs-tsv> -> populates the globals below from a
-# "<number>\t<headRefOid>" list. Globals rather than return values because bash
+# "<number>\t<headRefOid>\t<updatedAt>" list. Globals rather than return values because bash
 # has no record type, and because rc-prepare.sh already establishes stages
 # communicating through documented globals.
 #
@@ -202,8 +204,10 @@ declare -A REVIEWED_IS_OURS
 #   SKIPPED[]     reviewed at head, nobody asked for another look
 #   REQUESTED[]   reviewed at head, an authorised request is outstanding
 #   IGNORED[]     every commit author is on IGNORE_EMAIL_LIST
-#   IGNORED_APPROVED[]  the forge reports the PR as approved, and the caller
+#   IGNORED_APPROVED[]  the forge reports the PR as approved, nobody authorised
+#                 has asked for a review since the last verdict, and the caller
 #                 set IGNORE_APPROVED. Always empty when it did not.
+#   IGNORED_OLD[]  last updated before SINCE. Always empty when it is unset.
 #   FOREIGN[]     "<pr>:<login>" — a marker this account did not post
 #   REQ_PR[] REQ_LOGIN[] REQ_AT[]   the outstanding authorised requests
 #   SPENT                 verdicts this account posted in the trailing hour
@@ -276,13 +280,14 @@ load_council_accounts() {
 classify_prs() {
 	local prs_raw="$1"
 	local pr head comments_json verdict_tsv reviewed reviewed_at foreign spent_here
-	local reviewed_by reviewed_ours
+	local reviewed_by reviewed_ours updated approved
 
 	UNREVIEWED=()
 	STALE=()
 	SKIPPED=()
 	IGNORED=()
 	IGNORED_APPROVED=()
+	IGNORED_OLD=()
 	REQUESTED=()
 	FOREIGN=()
 	REQ_PR=()
@@ -297,8 +302,14 @@ classify_prs() {
 	OLDEST_IN_WINDOW=""
 	load_council_accounts
 
-	while IFS=$'\t' read -r pr head; do
+	while IFS=$'\t' read -r pr head updated; do
 		[[ -n "$pr" ]] || continue
+		# First of the batch filters because it costs no request. ISO dates sort
+		# as strings, and a PR with no readable date is kept: fails open.
+		if [[ -z "${TARGET_PR:-}" ]] && [[ -n "${SINCE:-}" ]] && [[ -n "$updated" ]] && [[ "$updated" < "$SINCE" ]]; then
+			IGNORED_OLD+=("$pr")
+			continue
+		fi
 		# The deny-list is batch triage. Naming one PR by number or URL says which
 		# PR you want, so an explicit target is never filtered out from under you.
 		#
@@ -313,13 +324,15 @@ classify_prs() {
 		fi
 		# Batch triage too, and for the same reason, so it is gated on
 		# TARGET_PR the same way. Second because this check costs a request:
-		# a PR the deny-list has already dropped never pays for one.
+		# a PR the deny-list has already dropped never pays for one. The PR is not
+		# dropped here: its comments may hold a request for a review, which is
+		# someone asking for this PR as plainly as naming it is.
 		#
+		approved=0
 		# shellcheck disable=SC2310 # as ignored_author above: a non-zero return
 		# is this predicate's "not approved" answer, not a failure.
 		if [[ -z "${TARGET_PR:-}" ]] && [[ "${IGNORE_APPROVED:-0}" -eq 1 ]] && forge_is_approved "$pr"; then
-			IGNORED_APPROVED+=("$pr")
-			continue
+			approved=1
 		fi
 		comments_json="$(forge_comments_for "$pr")"
 		# shellcheck disable=SC2034 # written here, read by the scripts that source this file
@@ -377,6 +390,15 @@ classify_prs() {
 		REVIEWED_BY["$pr"]="$reviewed_by"
 		# shellcheck disable=SC2034 # written here, read by the scripts that source this file
 		REVIEWED_IS_OURS["$pr"]="$reviewed_ours"
+		if [[ "$approved" -eq 1 ]]; then
+			# shellcheck disable=SC2310 # as below: non-zero is "no request".
+			if requested_rereview "$pr" "$comments_json" "$reviewed_at"; then
+				REQUESTED+=("$pr")
+			else
+				IGNORED_APPROVED+=("$pr")
+			fi
+			continue
+		fi
 		if [[ -z "$reviewed" ]]; then
 			foreign="$(foreign_verdict_login "$comments_json")"
 			[[ -z "$foreign" ]] || FOREIGN+=("${pr}:${foreign}")

@@ -315,11 +315,11 @@ assert_equals "$ok" "yes" "notes are fetched paginated, oldest first"
 echo ""
 echo "Test: forge_collect_prs"
 reset_mocks
-export MOCK_LIST='[{"iid":3,"sha":"c3"},{"iid":10,"sha":"c10"}][{"iid":7,"sha":"c7"}]'
+export MOCK_LIST='[{"iid":3,"sha":"c3","updated_at":"2026-10-01T02:00:00.123+02:00"},{"iid":10,"sha":"c10","updated_at":"2026-10-02T00:00:00.000Z"}][{"iid":7,"sha":"c7"}]'
 rc=0
 actual=$(forge_collect_prs) || rc=$?
 assert_equals "$rc" "0" "the listing answers"
-assert_equals "$actual" $'10\tc10\n7\tc7\n3\tc3' "newest first across pages, numeric order"
+assert_equals "$actual" $'10\tc10\t2026-10-02T00:00:00Z\n7\tc7\t\n3\tc3\t2026-10-01T00:00:00Z' "newest first across pages, numeric order, with each last update in UTC"
 reset_mocks
 export MOCK_LIST='[]'
 rc=0

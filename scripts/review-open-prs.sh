@@ -178,12 +178,16 @@
 #   --no-ignore-emails      Clear the list; consider every PR.
 #   IGNORE_EMAILS           Replace the built-in list (see Environment).
 #
-# Ignoring PRs that are already approved:
+# PRs that are already approved:
 #
-# --ignore-approved drops any PR the forge reports as approved before it is
-# classified at all. A PR somebody has approved has already had a human decide
-# on it, and this is the cheapest way to keep the council off the ones that are
-# only waiting to be merged.
+# A batch leaves out any PR the forge reports as approved. Somebody has already
+# decided on it, and it is usually only waiting to be merged. Three things ask
+# for such a PR explicitly, and each brings it back:
+#
+#   --include-approved   Consider approved PRs like any other.
+#   naming the PR        By number or URL.
+#   a request comment    An authorised "/review-council review" newer than the
+#                        last verdict (see above), under the same hourly cap.
 #
 # The value read is GitHub's own reviewDecision, and only APPROVED counts:
 # CHANGES_REQUESTED and REVIEW_REQUIRED both mean the PR is still waiting on
@@ -192,16 +196,21 @@
 # one approver (see Forges). A lookup that cannot be read is not an approval
 # either, so it fails open to reviewing like every other per-PR lookup here.
 #
-# It is off by default and has no environment default, because an approval says
-# what should happen to a PR rather than that this council has looked at it.
-# Note also what reviewDecision does not track: unless the branch is protected
-# with "dismiss stale approvals", GitHub keeps an approval across later pushes,
-# so a PR approved and then pushed to still reads as APPROVED and is skipped
-# with those new commits unreviewed. Leave the flag off for a run that should
-# see them.
+# Note what reviewDecision does not track: unless the branch is protected with
+# "dismiss stale approvals", GitHub keeps an approval across later pushes, so a
+# PR approved and then pushed to is skipped with those new commits unreviewed.
+# The plan lists every PR skipped this way; use --include-approved where pushes
+# after approval matter. --ignore-approved, the flag this used to need, is
+# still accepted.
 #
-# Like the address list above, this is batch triage and does not apply to a PR
-# you name explicitly.
+# A cutoff date:
+#
+#   --since <YYYY-MM-DD>   Leave out PRs last updated before this date (UTC).
+#
+# The date compared is the forge's own "updated" time, not when the PR was
+# opened, so an old PR that is still being worked on, or on which someone has
+# just asked for a review, stays in. Any comment or label counts as an update.
+# A PR you name explicitly is reviewed whatever its age. There is no default.
 #
 # The plan names the installed council version, read from the VERSION stamp
 # of each review-council skill lola installs for the chosen CLI (project
@@ -234,7 +243,8 @@
 #   ./review-open-prs.sh --instructions-file notes.txt --run  # add operator guidance
 #   ./review-open-prs.sh --ignore-email ci@corp.example --run  # also skip CI's PRs
 #   ./review-open-prs.sh --no-ignore-emails --run              # review bot PRs too
-#   ./review-open-prs.sh --ignore-approved --run  # skip PRs someone already approved
+#   ./review-open-prs.sh --since 2026-01-01 --run  # only PRs updated since then
+#   ./review-open-prs.sh --include-approved --run  # approved PRs too
 #   ./review-open-prs.sh --requests-per-hour 3 --run  # admit at most 3 requests/hour
 #
 # Target selection:
@@ -400,7 +410,8 @@ FORCE=0
 YES=0 # consent to the forge edits given up front, so --run does not prompt
 FORCE_EFFORT=""
 FORCE_CLI=""      # --cli; empty => detect, failing if both are installed
-IGNORE_APPROVED=0 # --ignore-approved; read by classify_prs
+IGNORE_APPROVED=1 # --include-approved clears it; read by classify_prs
+SINCE=""          # --since; empty => no cutoff; read by classify_prs
 # --instructions-file beats the environment; empty => no operator notes.
 INSTRUCTIONS_FILE="${INSTRUCTIONS_FILE:-}"
 INSTRUCTIONS_MAX_BYTES=4096
@@ -499,6 +510,21 @@ while [[ "$#" -gt 0 ]]; do
 	--ignore-approved)
 		IGNORE_APPROVED=1
 		;;
+	--include-approved)
+		IGNORE_APPROVED=0
+		;;
+	--since)
+		[[ "$#" -ge 2 ]] || {
+			echo "--since requires an argument (a date, YYYY-MM-DD)" >&2
+			exit 2
+		}
+		[[ "$2" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+			echo "--since must be a date as YYYY-MM-DD, got: '$2'" >&2
+			exit 2
+		}
+		SINCE="$2"
+		shift
+		;;
 	--requests-per-hour)
 		[[ "$#" -ge 2 ]] || {
 			echo "--requests-per-hour requires an argument (a non-negative integer)" >&2
@@ -563,6 +589,15 @@ done
 
 # ---- Preconditions ---------------------------------------------------------
 require_commands jq
+
+# A date that does not exist would still compare as a string, against a day the
+# operator did not mean. Some strptimes accept February 30 and roll it over, so
+# the date has to survive the round trip.
+if [[ -n "$SINCE" ]] &&
+	! jq -en --arg d "$SINCE" '$d | strptime("%Y-%m-%d") | mktime | todate[0:10] == $d' >/dev/null 2>&1; then
+	echo "--since is not a calendar date: '$SINCE'" >&2
+	exit 2
+fi
 
 # ---- Vet the operator instructions ------------------------------------------
 # Before any forge or agent call, and in a dry run too: the preview must not be
@@ -792,8 +827,11 @@ fi
 if [[ "${#IGNORE_EMAIL_LIST[@]}" -gt 0 ]] && [[ -z "$TARGET_PR" ]]; then
 	echo "Ignored (author email): ${IGNORED[*]:-(none)}"
 fi
-# Reported only when the filter is on, so a run that did not ask for it is not
-# told about a line of triage that could not have applied.
+# Each reported only when its filter is on, so a run is not told about a line of
+# triage that could not have applied.
+if [[ -n "$SINCE" ]] && [[ -z "$TARGET_PR" ]]; then
+	echo "Ignored (not updated since ${SINCE}): ${IGNORED_OLD[*]:-(none)}"
+fi
 if [[ "$IGNORE_APPROVED" -eq 1 ]] && [[ -z "$TARGET_PR" ]]; then
 	echo "Ignored (approved): ${IGNORED_APPROVED[*]:-(none)}"
 fi
@@ -822,7 +860,10 @@ if [[ "${#QUEUE[@]}" -eq 0 ]]; then
 		echo "(${#IGNORED[@]} ${PR_NOUN}(s) skipped by author email; pass --no-ignore-emails to review them.)"
 	fi
 	if [[ "${#IGNORED_APPROVED[@]}" -gt 0 ]]; then
-		echo "(${#IGNORED_APPROVED[@]} ${PR_NOUN}(s) skipped as approved; drop --ignore-approved to review them.)"
+		echo "(${#IGNORED_APPROVED[@]} ${PR_NOUN}(s) skipped as approved; pass --include-approved to review them.)"
+	fi
+	if [[ "${#IGNORED_OLD[@]}" -gt 0 ]]; then
+		echo "(${#IGNORED_OLD[@]} ${PR_NOUN}(s) last updated before ${SINCE}; pass an earlier --since to review them.)"
 	fi
 	exit 0
 fi

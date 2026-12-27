@@ -1,0 +1,19 @@
+module/tests/test-rc-prepare-pr-diff.sh
+  s_79ca2143afe854::t_2f13d754cc33bc 311-312,538-539,543,545,595-596
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc93330484dfec8fa2a79e7ef3cab20c61e4965c",
+  "prompts": {},
+  "sessions": {
+    "s_79ca2143afe854": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00335633-3896-4a41-b3c3-3977c8778791",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

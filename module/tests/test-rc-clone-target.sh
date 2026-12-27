@@ -59,7 +59,14 @@ MOCKGIT
 	# gh on PATH and runs `gh repo clone` against the network; failing keeps
 	# these cases on the git-clone fallback they assert. Cases that exercise gh
 	# write their own over it.
-	printf '#!/usr/bin/env bash\necho "gh \$*" >>"%s/gh.log"\nexit 1\n' "$dir" >"$dir/gh"
+	# It does answer for the size of a head's files, without which nothing is
+	# checked out.
+	cat >"$dir/gh" <<GHFAIL
+#!/usr/bin/env bash
+echo "gh \$*" >>"$dir/gh.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
+exit 1
+GHFAIL
 	chmod +x "$dir/gh"
 }
 
@@ -302,6 +309,7 @@ make_gh_mock() {
 	cat >"$dir/gh" <<GHMOCK
 #!/usr/bin/env bash
 echo "gh \$*" >>"$dir/gh.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHMOCK
 	chmod +x "$dir/gh"
@@ -395,6 +403,7 @@ make_mockbin "$bin" ok "$other_sha"
 cat >"$bin/gh" <<GHMOCK
 #!/usr/bin/env bash
 echo "gh \$*" >>"$bin/gh.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHMOCK
 chmod +x "$bin/gh"
@@ -1530,6 +1539,7 @@ make_mockbin "$bin" partialfail "$other_sha" "https://example.invalid/other/repo
 cat >"$bin/gh" <<GHMOCK
 #!/usr/bin/env bash
 echo "GIT_TERMINAL_PROMPT=\${GIT_TERMINAL_PROMPT-unset} GCM_INTERACTIVE=\${GCM_INTERACTIVE-unset} GIT_ASKPASS=\${GIT_ASKPASS-unset} SSH_ASKPASS=\${SSH_ASKPASS-unset}" >>"$bin/env.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHMOCK
 chmod +x "$bin/gh"
@@ -1538,9 +1548,9 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" GIT_TERMINAL_PROMPT=1 GCM_INT
 	GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false bash "$SCRIPT" \
 	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
 assert_json_field "$result" "status" "ok" "status is ok"
-# gh's size call, gh's clone, the blobless clone, the shallow clone and the
-# fetch.
-want_calls=5
+# gh's two size calls (the repository's and the head's), gh's clone, the
+# blobless clone, the shallow clone and the fetch.
+want_calls=6
 calls=$(wc -l <"$bin/env.log" | tr -d ' ')
 assert_equals "$calls" "$want_calls" "every network call was recorded"
 stray=$(grep -cvxF "$want_env" "$bin/env.log" || true)
@@ -1643,7 +1653,11 @@ if [[ "\$sub" == clone ]]; then
 fi
 MOCKGIT
 	chmod +x "$dir/git"
-	printf '#!/usr/bin/env bash\nexit 1\n' >"$dir/gh"
+	cat >"$dir/gh" <<GHFAIL
+#!/usr/bin/env bash
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
+exit 1
+GHFAIL
 	chmod +x "$dir/gh"
 }
 while IFS='|' read -r label tc_url tc_env want_helper want_key0; do
@@ -1912,6 +1926,7 @@ if [[ "\$*" == "api --hostname github.com repos/acme/widgets --jq .size" && -n "
 	echo "$2"
 	exit 0
 fi
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHSIZE
 	chmod +x "$1/gh"
@@ -1974,6 +1989,127 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
 assert_json_field "$result" "status" "ok" "an enterprise target: status is ok"
 assert_match_count "$(cat "$bin/gh.log" 2>/dev/null || true)" "0" "an enterprise target: github.com is not asked its size" -F "repos/acme/widgets"
 rm -rf "$bin" "$cache"
+
+# Test 30: a pull request's files are measured before anything is cloned
+# The repository's size says nothing about its pull requests: an author can put
+# one compressible blob at thousands of paths, small to fetch and large to
+# check out. GitHub's tree API gives every file's size with nothing downloaded.
+# The fake gh answers from files: <sha>.r for the recursive list of a tree,
+# <sha> for one level of it, and fails for any other.
+make_tree_gh() { # dir
+	mkdir -p "$1/trees"
+	cat >"$1/gh" <<GHTREE
+#!/usr/bin/env bash
+echo "gh \$*" >>"$1/gh.log"
+prefix="api --hostname github.com repos/acme/widgets/git/trees/"
+call="\$*"
+[[ "\$call" == "\$prefix"* ]] || exit 1
+name="\${call#"\$prefix"}"
+[[ "\$name" != *"?recursive=1" ]] || name="\${name%"?recursive=1"}.r"
+cat "$1/trees/\$name" 2>/dev/null
+GHTREE
+	chmod +x "$1/gh"
+}
+echo "Test 30: GitHub checkout size cap"
+over="The files of pull/7/head take more than REVIEW_COUNCIL_CHECKOUT_MAX_BYTES (8192 bytes) once checked out; reviewing from diff only. Set REVIEW_COUNCIL_CHECKOUT_MAX_BYTES above 8192 and re-run the review to read it from a clone."
+unknown="GitHub did not report the size of the files of pull/7/head; reviewing from diff only. Re-run the review to ask again."
+too_many="pull/7/head holds too many files for GitHub to report their total size; reviewing from diff only."
+blob4k='{"type":"blob","sha":"b","size":4096}'
+# <label>^<recursive list of the head>^<one level of the head>^<recursive list of its subtree s1>^<message, empty for ok>
+while IFS='^' read -r tc_label tc_all tc_level tc_sub tc_message; do
+	bin=$(mktemp -d)
+	make_mockbin "$bin" ok "$other_sha"
+	make_tree_gh "$bin"
+	[[ -z "$tc_all" ]] || echo "$tc_all" >"$bin/trees/$pr_sha.r"
+	[[ -z "$tc_level" ]] || echo "$tc_level" >"$bin/trees/$pr_sha"
+	[[ -z "$tc_sub" ]] || echo "$tc_sub" >"$bin/trees/s1.r"
+	cache=$(mktemp -d)
+	result=$(REVIEW_COUNCIL_CHECKOUT_MAX_BYTES=8192 PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+		--forge github --owner acme --repo widgets --pr 7 --head-sha "$pr_sha" 2>/dev/null)
+	cloned=$(grep -c ' clone ' "$bin/git.log" 2>/dev/null || true)
+	if [[ -n "$tc_message" ]]; then
+		assert_json_field "$result" "status" "skip" "$tc_label: status is skip"
+		assert_json_field "$result" "message" "$tc_message" "$tc_label: the message says why"
+		assert_equals "$cloned" "0" "$tc_label: nothing is cloned"
+	else
+		assert_json_field "$result" "status" "ok" "$tc_label: status is ok"
+	fi
+	rm -rf "$bin" "$cache"
+done <<CASES
+at the cap^{"truncated":false,"tree":[$blob4k,$blob4k]}^^^
+one byte over^{"truncated":false,"tree":[$blob4k,{"type":"blob","sha":"b","size":4097}]}^^^$over
+one blob at three paths^{"truncated":false,"tree":[$blob4k,$blob4k,$blob4k]}^^^$over
+empty files and directories take a block each^{"truncated":false,"tree":[{"type":"blob","sha":"e","size":0},{"type":"tree","sha":"t"},{"type":"commit","sha":"c"}]}^^^$over
+a cut-off list already over^{"truncated":true,"tree":[$blob4k,$blob4k,$blob4k]}^^^$over
+a cut-off list, its directories fit^{"truncated":true,"tree":[]}^{"truncated":false,"tree":[{"type":"tree","sha":"s1"}]}^{"truncated":false,"tree":[$blob4k]}^
+a cut-off list, a directory does not fit^{"truncated":true,"tree":[]}^{"truncated":false,"tree":[{"type":"tree","sha":"s1"}]}^{"truncated":false,"tree":[$blob4k,$blob4k]}^$over
+a cut-off list, a directory GitHub cannot list^{"truncated":true,"tree":[]}^{"truncated":false,"tree":[{"type":"tree","sha":"s1"}]}^^$unknown
+one level is itself cut off^{"truncated":true,"tree":[]}^{"truncated":true,"tree":[]}^^$too_many
+the call fails^^^^$unknown
+not a tree^[]^^^$unknown
+CASES
+
+# A tree that never stops branching is given up on, not walked for ever.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_tree_gh "$bin"
+echo '{"truncated":true,"tree":[]}' | tee "$bin/trees/$pr_sha.r" >"$bin/trees/s1.r"
+echo '{"truncated":false,"tree":[{"type":"tree","sha":"s1"},{"type":"tree","sha":"s1"}]}' | tee "$bin/trees/$pr_sha" >"$bin/trees/s1"
+cache=$(mktemp -d)
+result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 --head-sha "$pr_sha" 2>/dev/null)
+assert_json_field "$result" "message" "$too_many" "an endless tree: the message says why"
+asked=$(grep -c 'git/trees/' "$bin/gh.log" || true)
+assert_equals "$asked" "100" "an endless tree: GitHub is asked 100 times at most"
+rm -rf "$bin" "$cache"
+
+# With no --head-sha the head is known only once fetched, so it is measured
+# then, still before the checkout.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_tree_gh "$bin"
+cache=$(mktemp -d)
+result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+assert_json_field "$result" "message" "$unknown" "no --head-sha: the fetched head is measured"
+assert_match_count "$(cat "$bin/gh.log")" "1" "no --head-sha: the commit asked about is the fetched one" -F "git/trees/deadbeef?recursive=1"
+assert_match_count "$(cat "$bin/git.log")" "0" "no --head-sha: nothing is checked out" -F "worktree add"
+rm -rf "$bin" "$cache"
+
+# Test 31: the author's .gitattributes cannot make files grow at checkout
+# The size measured is the committed one. A Git LFS pointer, `$Id$` and a line
+# ending or encoding conversion would each write more than that.
+echo "Test 31: files are checked out as committed"
+fixture=$(mktemp -d)
+gbin=$(mktemp -d)
+cache=$(mktemp -d)
+(
+	cd "$fixture"
+	git_init_sandbox
+	git checkout -q -b main
+	# shellcheck disable=SC2016 # `$Id$` is git's keyword, not a variable.
+	printf '$Id$\n' >id.txt
+	printf 'a\nb\n' >eol.txt
+	printf 'text\n' >enc.txt
+	printf 'pointer\n' >big.bin
+	git add .
+	printf 'id.txt ident\neol.txt text eol=crlf\nenc.txt working-tree-encoding=UTF-32LE\nbig.bin filter=grow\n' >.gitattributes
+	git add .gitattributes
+	git commit -qm files
+	git update-ref refs/pull/7/head HEAD
+)
+make_fixture_git "$gbin" "$fixture"
+result=$(cd "$fixture" && PATH="$gbin:$PATH" XDG_CACHE_HOME="$cache" \
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=filter.grow.smudge GIT_CONFIG_VALUE_0='cat; echo grown' bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+assert_json_field "$result" "status" "ok" "status is ok"
+root=$(jq -r '.review_root' <<<"$result")
+for f in id.txt eol.txt enc.txt big.bin; do
+	same=no
+	cmp -s "$fixture/$f" "$root/$f" && same=yes
+	assert_equals "$same" "yes" "$f is written byte for byte"
+done
+rm -rf "$fixture" "$gbin" "$cache"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

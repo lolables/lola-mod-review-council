@@ -95,6 +95,75 @@ cap_remedy() {
 	fi
 }
 
+# <commit> — stop the run, with a skip, unless GitHub can say that <commit>'s
+# files fit in REVIEW_COUNCIL_CHECKOUT_MAX_BYTES once checked out. Asked of the
+# tree API, which lists every file with its size, so nothing is downloaded. The
+# pull request's author decides this size, and the repository's own says nothing
+# about it: one compressible blob at thousands of paths is small to fetch.
+#
+# Every entry is charged in whole 4 KiB blocks, directories and empty files
+# included, so a tree of countless tiny files is bounded as well.
+#
+# GitHub cuts a long list short (about 60,000 entries, or 7 MB). Such a tree is
+# walked one directory at a time. The walk ends once the total is over the cap,
+# or after 100 requests or 120 seconds. A size that cannot be had is refused:
+# the author could otherwise get past the cap by building a tree that is hard
+# to measure.
+require_checkout_fits() {
+	local max total=0 requests=0 deadline=$((SECONDS + 120)) sha json bytes answer="" recursive subtrees
+	local -a queue=("$1")
+	# shellcheck disable=SC2016 # $n is jq's.
+	local bytes_jq='[.tree[] | ((((.size // 0) / 4096) | ceil) as $n | if $n < 1 then 1 else $n end) * 4096] | add // 0'
+	max=$(cap_from_env REVIEW_COUNCIL_CHECKOUT_MAX_BYTES 2147483648)
+	while [[ ${#queue[@]} -gt 0 && -z "$answer" ]]; do
+		sha="${queue[0]}"
+		queue=("${queue[@]:1}")
+		for recursive in "?recursive=1" ""; do
+			if ((requests >= 100 || SECONDS >= deadline)); then
+				answer="too_many"
+				break
+			fi
+			requests=$((requests + 1))
+			if ! json=$(rc_timeout 30 "${no_prompt[@]}" gh api --hostname github.com \
+				"repos/${owner}/${repo}/git/trees/${sha}${recursive}" 2>/dev/null) ||
+				! bytes=$(jq -er "$bytes_jq" <<<"$json" 2>/dev/null) || [[ ! "$bytes" =~ ^[0-9]{1,17}$ ]]; then
+				answer="unknown"
+				break
+			fi
+			# A list cut short still proves the cap exceeded, if its part does.
+			if ((total + bytes > max)); then
+				answer="over"
+				break
+			fi
+			if jq -e '.truncated == false' <<<"$json" >/dev/null 2>&1; then
+				total=$((total + bytes))
+				if [[ -z "$recursive" ]]; then
+					subtrees=$(jq -r '.tree[] | select(.type == "tree") | .sha' <<<"$json")
+					[[ -z "$subtrees" ]] || mapfile -t -O "${#queue[@]}" queue <<<"$subtrees"
+				fi
+				break
+			elif [[ -z "$recursive" ]]; then
+				answer="too_many"
+			fi
+		done
+	done
+	[[ -n "$answer" ]] || return 0
+	review_root="."
+	case "$answer" in
+	over)
+		cap_remedy REVIEW_COUNCIL_CHECKOUT_MAX_BYTES "$max"
+		emit "skip" "The files of ${head_label} take more than REVIEW_COUNCIL_CHECKOUT_MAX_BYTES (${max} bytes) once checked out; reviewing from diff only. ${remedy}"
+		;;
+	too_many)
+		emit "skip" "${head_label} holds too many files for GitHub to report their total size; reviewing from diff only."
+		;;
+	*)
+		emit "skip" "GitHub did not report the size of the files of ${head_label}; reviewing from diff only. Re-run the review to ask again."
+		;;
+	esac
+	exit 0
+}
+
 # <dir> — remove a tree an archive may have left with read-only directories,
 # which `rm -rf` alone cannot empty. find does not follow symlinks, so only the
 # tree's own directories are made writable.
@@ -644,9 +713,8 @@ else
 	# answer would describe another repository. An unknown size (a failed call,
 	# or an answer that is not a size) is not refused: a lost API call would
 	# cost the review its clone, and the count caps below still bound the cache.
-	# The size is the base repository's, compressed. It does not bound what a
-	# pull request's head unpacks to, which its author decides: one compressible
-	# blob at thousands of paths is small to fetch and large to check out.
+	# The size is the base repository's, compressed; what the head unpacks to is
+	# measured separately, by require_checkout_fits.
 	max_clone=$(cap_from_env REVIEW_COUNCIL_CLONE_MAX_BYTES 2147483648)
 	if [[ "$forge" == "github" ]] && [[ "$target_host" == "github.com" ]] && command -v gh >/dev/null 2>&1; then
 		repo_kb=$(rc_timeout 30 "${no_prompt[@]}" gh api --hostname github.com "repos/${owner}/${repo}" --jq .size 2>/dev/null) || repo_kb=""
@@ -657,6 +725,9 @@ else
 			emit "skip" "${owner}/${repo} is ${repo_bytes} bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (${max_clone} bytes); reviewing from diff only. ${remedy}"
 			exit 0
 		fi
+		# Before the clone when the head is known, as it is whenever
+		# preparation calls; the tree is then pinned to it below.
+		[[ -z "$head_sha" ]] || require_checkout_fits "$head_sha"
 	fi
 	clone_ok=false
 	# A clone is reused only if its origin is the repository asked for. The key
@@ -752,6 +823,10 @@ else
 		emit "skip" "Fetch of ${head_label} left no commit to review; reviewing from diff only."
 		exit 0
 	fi
+	if [[ -z "$head_sha" ]] && [[ "$forge" == "github" ]] && [[ "$target_host" == "github.com" ]] &&
+		command -v gh >/dev/null 2>&1; then
+		require_checkout_fits "$head_commit"
+	fi
 	# A committed symlink is the author's to aim, at /etc/passwd or a
 	# credentials file, and every reviewer reads this tree as repository
 	# content. With core.symlinks=false git writes each link as a regular file
@@ -761,6 +836,17 @@ else
 	if ! git -C "$dest" config core.symlinks false >/dev/null 2>&1; then
 		review_root="."
 		emit "skip" "Could not make the symlinks in the ${owner}/${repo} cache inert; reviewing from diff only."
+		exit 0
+	fi
+	# Files are written byte for byte as committed. The author's .gitattributes
+	# could otherwise make them grow past the size measured above: a Git LFS
+	# pointer into the file it names, `$Id$` into fifty characters, UTF-8 into
+	# UTF-32. The clone's own attributes file outranks every one in the tree.
+	# (`-working-tree-encoding` is an error to git, hence the `!`.)
+	if ! mkdir -p "$dest/.git/info" 2>/dev/null ||
+		! printf '* -text -ident -filter !working-tree-encoding\n' 2>/dev/null >"$dest/.git/info/attributes"; then
+		review_root="."
+		emit "skip" "Could not set the ${owner}/${repo} cache to check files out unchanged; reviewing from diff only."
 		exit 0
 	fi
 	# The `github@` prefix names the forge, and `@` occurs in no GitLab tree

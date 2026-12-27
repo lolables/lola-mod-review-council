@@ -53,6 +53,7 @@ DIFF
 	rm -rf "\$dest"
 	git clone -q "$source_repo" "\$dest" >/dev/null 2>&1
 	;;
+"api --hostname") echo '{"truncated":false,"tree":[]}' ;; # the head's files, for their size
 "api "*) echo "[]" ;;
 *) exit 0 ;;
 esac

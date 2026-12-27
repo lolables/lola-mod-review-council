@@ -51,6 +51,7 @@ case "\$1 \$2" in
 	printf '{"merge_base_commit":{"sha":"%s"}}\n' "\$(cat "\$here/merge-base")"
 	;;
 "api --hostname")
+	if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 	[[ "\$*" == "api --hostname github.com repos/acme/widgets --jq .size" ]] || exit 1
 	[[ -f "\$here/size" ]] || exit 1
 	cat "\$here/size"

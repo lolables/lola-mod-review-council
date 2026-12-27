@@ -669,13 +669,34 @@ prompts off). The host is named because `GH_HOST` can move gh's default. Over
 default) the script emits `skip` before any clone, fetch or checkout, and a
 cached entry is not reused either: the run's worktree would check out every
 file at the head. A blobless clone has no other bound. It still downloads
-every commit and tree, and the checkout every head file. The size is the base
-repository's as GitHub stores it, so the cap does not bound what a PR's head
-unpacks to: an author can put one compressible blob at thousands of paths. The
-checkout has a time limit (600s) but no size limit. An unknown size (a
+every commit and tree, and the checkout every head file. An unknown size (a
 failed call, or an answer that is not 1-15 digits) is not refused, so a lost
 API call does not cost the review its clone. Another host is never asked, as
 only github.com is cloned with `gh`.
+
+That size is the base repository's, so it says nothing about what a PR's head
+unpacks to: an author can put one compressible blob at thousands of paths. The
+head is measured on its own, also before the clone, from
+`gh api --hostname github.com repos/<owner>/<repo>/git/trees/<head sha>?recursive=1`,
+which lists every file with its size. Each entry counts in whole 4 KiB blocks,
+directories included, which bounds the number of files too. Over
+`REVIEW_COUNCIL_CHECKOUT_MAX_BYTES` (default 2 GiB) the script emits `skip`.
+
+- **Long lists.** GitHub truncates past roughly 60,000 entries or 7 MB; the
+  script then walks directory by directory, up to 100 requests or 120s.
+- **Unknown is refused**, unlike the repository size. The author shapes this
+  tree, and could otherwise pass the cap by making it hard to measure.
+- **No `--head-sha`.** The head is measured after the fetch instead, before the
+  checkout. Preparation always passes the head when the forge reports one.
+- **No growth at checkout.** The clone's `info/attributes` switches off end of
+  line conversion, `ident`, filters (Git LFS included) and re-encoding, which
+  the PR's `.gitattributes` could use to write more than was measured. Files
+  appear byte for byte as committed; LFS files appear as pointers.
+- **Other hosts and no `gh`.** Not measured. The checkout's 600s limit is then
+  the only bound.
+
+GitLab needs none of this: `REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES` bounds
+the unpacked archive, and its tree API reports no sizes.
 
 An existing `.git` there is reused as-is; otherwise these are tried in order,
 each bounded by a 120s timeout:

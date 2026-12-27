@@ -55,6 +55,7 @@ case "$1 $2" in
 	[[ -f "$here/merge-base" ]] || exit 1
 	printf '{"merge_base_commit":{"sha":"%s"}}\n' "$(cat "$here/merge-base")"
 	;;
+"api --hostname") echo '{"truncated":false,"tree":[]}' ;; # the head's files, for their size
 "api "*) echo "[]" ;;
 *) exit 0 ;;
 esac

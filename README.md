@@ -511,10 +511,14 @@ review's tree). Re-run a review rather than resuming one older than that.
   GitLab's reviews do, so concurrent reviews of one repository do not disturb
   each other. A github.com repository larger than
   `REVIEW_COUNCIL_CLONE_MAX_BYTES` (default 2 GiB, by the size GitHub reports)
-  is not cloned (this does not limit how large a pull request's own files are
-  once checked out), and the review falls back to the diff GitHub serves (see
-  below for when it serves none); when GitHub cannot say,
-  or the host is not github.com, the clone goes ahead.
+  is not cloned, and the review falls back to the diff (see below); when GitHub
+  cannot say, or the host is not github.com, the clone goes ahead. A pull
+  request whose files would take more than `REVIEW_COUNCIL_CHECKOUT_MAX_BYTES`
+  (default 2 GiB) once checked out is not cloned either. That size is asked of
+  GitHub before the clone, and the review falls back to the diff when GitHub
+  cannot say; on other hosts it is not checked. Files are checked out exactly as
+  committed: Git LFS files appear as their pointers, and `.gitattributes` line
+  ending or encoding conversions are not applied.
   Committed symbolic links are written as plain files holding their target
   text, so no reviewer reads through one; if a live link survives anyway, the
   review falls back to the diff. Your own checkout is not reviewed in place

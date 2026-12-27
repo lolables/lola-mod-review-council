@@ -477,7 +477,13 @@ fi
 exit \$rc
 WRAP
 	chmod +x "$dir/git"
-	printf '#!/usr/bin/env bash\nexit 1\n' >"$dir/gh"
+	# gh fails, except for the size of a head's files: without that answer
+	# rc-clone-target.sh checks nothing out.
+	cat >"$dir/gh" <<'GH'
+#!/usr/bin/env bash
+if [[ "$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
+exit 1
+GH
 	chmod +x "$dir/gh"
 }
 

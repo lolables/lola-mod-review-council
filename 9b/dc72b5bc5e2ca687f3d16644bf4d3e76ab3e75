@@ -1,35 +1,95 @@
 README.md
   s_57985ffd7f6f64::t_ca39e7aebdf7c2 510-515,538-542,550-562
+  s_57985ffd7f6f64::t_81c1c66fd33f18 514,553-555
+  s_57985ffd7f6f64::t_ba996ef3a28493 556-557,559-562
+  s_57985ffd7f6f64::t_5ed24e985e9d93 512-513,550-552,558
 module/skills/review-council-debug/SKILL.md
   s_57985ffd7f6f64::t_749001e6a5e96b 491-492
+  s_57985ffd7f6f64::t_15d25abc03bdf6 491-492
 module/skills/review-council/SKILL.md
   s_57985ffd7f6f64::t_fd0016cd52c458 331-339
+  s_57985ffd7f6f64::t_ba996ef3a28493 335-336
+  s_57985ffd7f6f64::t_5ed24e985e9d93 332-334
 module/skills/review-council/references/forge-adapters.md
   s_57985ffd7f6f64::t_0a02e8e6253032 24,32-57,227-229,232,251-255,277-285,658-673
+  s_2d9d8d44e54feb::t_e01a3e16c29074 48-49
+  s_2d9d8d44e54feb::t_eddfa0168cc9d4 52
+  s_2d9d8d44e54feb::t_180dcdcc761f99 24,32-34,37-39,43-45,50-51,251-255
+  s_57985ffd7f6f64::t_81c1c66fd33f18 40-42,46-47,227-229
+  s_57985ffd7f6f64::t_ba996ef3a28493 53-57,232,277-285,660-661,671-672
+  s_57985ffd7f6f64::t_5ed24e985e9d93 35-36,666-669
 module/skills/review-council/scripts/lib/forge/github.sh
   s_57985ffd7f6f64::t_5e84208d9ad3e5 19-22,28-31,122,125-126,128-133
+  s_2d9d8d44e54feb::t_d38265513e8c49 19-20
+  s_2d9d8d44e54feb::t_44b8165d23659f 28-31,125,128-130,133
+  s_2d9d8d44e54feb::t_eb6d023cae8963 21-22
+  s_2d9d8d44e54feb::t_77e8655b161b7b 126
+  s_2d9d8d44e54feb::t_36a08d92d29c41 122,131-132
 module/skills/review-council/scripts/lib/forge/gitlab.sh
   s_57985ffd7f6f64::t_934ea8cdc44c99 16-17,142-145,148,151-161
+  s_2d9d8d44e54feb::t_e581321ba4a3c4 142-145,151-158,161
+  s_2d9d8d44e54feb::t_36a08d92d29c41 148,159-160
+  s_57985ffd7f6f64::t_5ed24e985e9d93 16-17
 module/skills/review-council/scripts/lib/prepare-changes.sh
   s_57985ffd7f6f64::t_dff1eacc08e2f4 33-34
+  s_2d9d8d44e54feb::t_6e6faff0fa1921 33
+  s_57985ffd7f6f64::t_81c1c66fd33f18 34
 module/skills/review-council/scripts/lib/prepare-config.sh
   s_57985ffd7f6f64::t_2ff229333a83d9 654-655
+  s_57985ffd7f6f64::t_5ed24e985e9d93 654-655
 module/skills/review-council/scripts/lib/prepare-emit.sh
   s_57985ffd7f6f64::t_9c7dfc25436c1a 46-49,58,413-415,426-429
+  s_57985ffd7f6f64::t_81c1c66fd33f18 46-49,58
 module/skills/review-council/scripts/lib/prepare-links.sh
   s_57985ffd7f6f64::t_9a8d20e5439623 12-13,79
+  s_57985ffd7f6f64::t_81c1c66fd33f18 12-13
+  s_57985ffd7f6f64::t_5ed24e985e9d93 79
 module/skills/review-council/scripts/lib/prepare-target.sh
   s_57985ffd7f6f64::t_e86ef700f32f65 101-103,131-134,142-143,146-156,161-164,172-283,288-294
+  s_2d9d8d44e54feb::t_e268e659a37e63 142-143,161-164,174-185,196-197,199,206,267-283
+  s_2d9d8d44e54feb::t_6e6faff0fa1921 146-149,172-173,198,223,256,265-266
+  s_57985ffd7f6f64::t_81c1c66fd33f18 150-156,208-214,222,224-228,232-237,247,251-255,257-264
+  s_57985ffd7f6f64::t_e2633211f08fa7 229-231
+  s_57985ffd7f6f64::t_ba996ef3a28493 186-195,200-205,238-246,248-250,288-293
+  s_57985ffd7f6f64::t_f7a21be6ef2d97 294
+  s_57985ffd7f6f64::t_5ed24e985e9d93 215-221
 module/skills/review-council/scripts/rc-check-symlinks.sh
   s_57985ffd7f6f64::t_9639ded2aafae8 18-20
+  s_57985ffd7f6f64::t_81c1c66fd33f18 18-20
 module/tests/test-rc-forge-adapters.sh
   s_57985ffd7f6f64::t_ff55408e1ab577 762-765,767-769,800-804
+  s_2d9d8d44e54feb::t_e7c552c3df04a2 762-765,767-769
+  s_57985ffd7f6f64::t_cbf93fe6883b3f 800-804
 module/tests/test-rc-prepare-clone.sh
   s_57985ffd7f6f64::t_0df4fe8077b066 50-97
+  s_57985ffd7f6f64::t_cbf93fe6883b3f 64
+  s_57985ffd7f6f64::t_ddabdc0f309011 70-77
 module/tests/test-rc-prepare-config-source.sh
   s_57985ffd7f6f64::t_fd2d15baa1c9ba 845-846,873-881
+  s_2d9d8d44e54feb::t_c99a6927106c60 873-877,880-881
+  s_57985ffd7f6f64::t_cbf93fe6883b3f 845-846,878-879
 module/tests/test-rc-prepare-pr-diff.sh
   s_57985ffd7f6f64::t_235bbe2f0a8826 1-580
+  s_2d9d8d44e54feb::t_bb26292682d417 120-121,123-125,146-147,153-154,192-193
+  s_2d9d8d44e54feb::t_29dcfbfeca34cb 126,551-557,564,566-574
+  s_2d9d8d44e54feb::t_18eabfbf8fd3ab 251
+  s_2d9d8d44e54feb::t_9f2556880a4752 2-4,6-14,37,106,127-129,134,162,180,196-198,208,213-250
+  s_2d9d8d44e54feb::t_4208047bff1038 1,5,15-28,32-36,38-44,46-52,58-105,107-119,122,132-133,135-141,145,148-152,155,160-161,163-179,181-191,194-195,199-207,209-212,540-545,547-550,558-563,565,575-580
+  s_57985ffd7f6f64::t_cbf93fe6883b3f 45,53-54,130-131,142-144,156-159,276,279-316,320-380,546
+  s_57985ffd7f6f64::t_ddabdc0f309011 317-319,381-418,436-497
+  s_57985ffd7f6f64::t_83714600bb4388 498
+  s_57985ffd7f6f64::t_036ffe2530c502 419-435,499-538
+  s_57985ffd7f6f64::t_e21a3144d0ce59 539
+module/skills/review-council/scripts/rc-clone-target.sh
+  s_57985ffd7f6f64::t_81c1c66fd33f18 642-643,652
+  s_57985ffd7f6f64::t_5ed24e985e9d93 580-581,594-595,622-623,644-649,780-782
+module/tests/test-rc-clone-target.sh
+  s_57985ffd7f6f64::t_cbf93fe6883b3f 1907,1911,1975
+  s_57985ffd7f6f64::t_036ffe2530c502 1042-1044
+module/skills/review-council/scripts/rc-lib.sh
+  s_57985ffd7f6f64::t_ba996ef3a28493 13,527-534
+  s_57985ffd7f6f64::t_a77f014990f0c4 535-537
+  s_57985ffd7f6f64::t_5ed24e985e9d93 513
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -37,6 +97,14 @@ module/tests/test-rc-prepare-pr-diff.sh
   "base_commit_sha": "9bdc72b5bc5e2ca687f3d16644bf4d3e76ab3e75",
   "prompts": {},
   "sessions": {
+    "s_2d9d8d44e54feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb7ac7cf-29a7-440b-a3a8-60cf2f545356",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
     "s_57985ffd7f6f64": {
       "agent_id": {
         "tool": "claude",

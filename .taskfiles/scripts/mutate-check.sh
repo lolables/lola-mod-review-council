@@ -2320,6 +2320,18 @@ check_mutation "RC-356 a cluster member's id is ignored" \
 	's/(if \.id != null then \.id == \$f\.id else \.line == \$f\.line end)/.line == $f.line/' \
 	test-rc-jq-programs.sh
 
+# On a tiny round every reviewer after the first had nothing left to quote. The
+# opposite mutation, accepting every repeat, is RC-185's to catch.
+check_mutation "RC-357 a line with no alternative is still refused" \
+	rc-extract-verdict.sh \
+	's/if free_line_left "\$vd" "\$round"; then/if true; then/' \
+	test-rc-extract-verdict.sh
+
+check_mutation "RC-357 a repeat is accepted while other lines are free" \
+	rc-extract-verdict.sh \
+	's/if free_line_left "\$vd" "\$round"; then/if false; then/' \
+	test-rc-extract-verdict.sh
+
 total=$((caught + missed + broken + applied))
 echo ""
 echo "========================================"

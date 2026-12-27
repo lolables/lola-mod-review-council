@@ -260,6 +260,7 @@ line; a quote that occurs more than once must cite a line it occupies.
 `APPROVE_COLLIDED` means the quote passed all of that but cites the same line
 text another code reviewer's accepted quote in that round already cites (the
 first raw file in sorted order keeps it; a rejected verdict reserves nothing).
+When every line the round offers is already cited, a repeat is accepted.
 The check is waived for a
 round in which no file has such a line, and when there is no diff (`--scope
 all`). `CONTEXT_MISSING` means the extractor could not

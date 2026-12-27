@@ -221,7 +221,8 @@ flowchart TD
    with the evidence matcher against the round and hunks in `prompts/context.json`, and not the line text another
    code reviewer's accepted quote in the same round already cites. A quote accepted by an earlier extraction and
    unchanged keeps its line, so a re-dispatched reviewer cannot displace it; otherwise raw files are taken in sorted
-   byte order and the first keeps the line. A rejected verdict reserves nothing, and any verdict JSON an earlier
+   byte order and the first keeps the line. When no unclaimed line is left in the round, as on a very small file, a
+   repeat is accepted: a re-dispatch would have nothing else to quote. A rejected verdict reserves nothing, and any verdict JSON an earlier
    extraction wrote for it is removed, so verification never ingests a verdict this run refused. Without it a no-look APPROVE
    costs nothing to file. Spec reviewers are never checked. A quote that occurs once in its file is placed there
    whatever line it cites, and the verdict JSON records that line (#113). A collision is `APPROVE_COLLIDED` and gets a

@@ -276,7 +276,7 @@ Each reviewer's prompt carries its focus area from the `Focus areas` section (th
 
 **When linked issues are available** (`${session_dir}/linked-issues.txt` exists): the prompt carries a "Linked Issues" section with the full content of `linked-issues.txt`, followed by the `Linked Issues untrusted` section.
 
-**When prior forge reviews are available** (`${session_dir}/prior-reviews.txt` exists): the prompt carries a "Prior Reviews" section with the full content of `prior-reviews.txt`, followed by the `Prior Reviews untrusted` section.
+**Existing reviews and comments are never shown to reviewers**: not formal reviews or inline comments (`prior-reviews.txt`, kept in the session for the operator), and not pull request comments. A reviewer told what someone else found is no longer an independent opinion, and agreement between reviewers is what the council reports as confidence. Never paste them into a prompt or a re-dispatch message. Replies to the council's own verdict are weighed after the findings are filed, by Disposition.
 
 **When forge CI status is available** (`${session_dir}/ci-status.txt` exists): the prompt carries a "CI Status" section with the full content of `ci-status.txt`, followed by the `CI Status untrusted` section.
 
@@ -422,7 +422,7 @@ Every spec prompt carries `Spec scope` right after its `Review artifacts` block;
 
 **When linked issues are available** (`${session_dir}/linked-issues.txt` exists): the prompt carries a "Linked Issues" section with the full content of `linked-issues.txt`, followed by the `Linked Issues untrusted` section.
 
-**When prior forge reviews are available** (`${session_dir}/prior-reviews.txt` exists): the prompt carries a "Prior Reviews" section with the full content of `prior-reviews.txt`, followed by the `Prior Reviews untrusted` section.
+**Existing reviews and comments are never shown to reviewers**, as in Code Review Delegation above.
 
 **When forge CI status is available** (`${session_dir}/ci-status.txt` exists): the prompt carries a "CI Status" section with the full content of `ci-status.txt`, followed by the `CI Status untrusted` section.
 

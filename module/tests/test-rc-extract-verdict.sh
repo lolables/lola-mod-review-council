@@ -1682,6 +1682,48 @@ assert_jq_str "$out" '[(.invalid // [])[] | select(.reason == "APPROVE_COLLIDED"
 	"the collision detail points a reviewer back to its list"
 rm -rf "$s"
 
+echo "Test: reviewers may share a line when the round has no other to quote (RC-357)"
+# openvox#382: the only lines outside the hunks of a two-file round were the
+# same frozen-string comment, so the second clean APPROVE could never pass and
+# a re-dispatch could not help it.
+s=$(gate_session)
+printf '# frozen\nx\ny\n\n' >"$s/tree/a.go"
+cp "$s/tree/a.go" "$s/tree/b.go"
+jq '.rounds[0].files = [{path:"a.go",inlined:true,hunks:[[2,3]],outside:true},{path:"b.go",inlined:true,hunks:[[2,3]],outside:true}]' \
+	"$s/prompts/context.json" >"$s/c" && mv "$s/c" "$s/prompts/context.json"
+approve_as "$s" "" divisor-adversary-code '{"file":"a.go","line":1,"evidence":"# frozen"}'
+approve_as "$s" "" divisor-guard-code '{"file":"b.go","line":1,"evidence":"# frozen"}'
+approve_as "$s" "" divisor-sre-code '{"file":"a.go","line":1,"evidence":"# frozen"}'
+out=$(bash "$SCRIPT" "$s" 2>/dev/null)
+assert_jq_str "$out" '[(.invalid // [])[] | "\(.agent):\(.reason)"] | join(",")' "" "all three approvals count"
+assert_jq_str "$out" '.valid' "3" "three verdicts are written"
+# Sharing is allowed; not looking is still refused.
+approve_as "$s" "" divisor-testing-code '{"file":"a.go","line":2,"evidence":"x"}'
+out=$(bash "$SCRIPT" "$s" 2>/dev/null)
+assert_jq_str "$out" '[(.invalid // [])[] | "\(.agent):\(.reason)"] | join(",")' "divisor-testing-code:APPROVE_UNGROUNDED" "an in-hunk quote is still refused"
+rm -rf "$s"
+
+echo "Test: one unclaimed line left in the round keeps a repeat refused"
+s=$(gate_session)
+printf '# frozen\nx\ny\nlast\n' >"$s/tree/a.go"
+jq '.rounds[0].files[0].hunks = [[2,3]]' "$s/prompts/context.json" >"$s/c" && mv "$s/c" "$s/prompts/context.json"
+approve_as "$s" "" divisor-guard-code '{"file":"a.go","line":1,"evidence":"# frozen"}'
+approve_as "$s" "" divisor-sre-code '{"file":"a.go","line":1,"evidence":"# frozen"}'
+out=$(bash "$SCRIPT" "$s" 2>/dev/null)
+assert_jq_str "$out" '[(.invalid // [])[] | "\(.agent):\(.reason)"] | join(",")' "divisor-sre-code:APPROVE_COLLIDED" "line 4 was free to quote"
+rm -rf "$s"
+
+echo "Test: a round file that cannot be read keeps a repeat refused"
+s=$(gate_session)
+printf '# frozen\nx\ny\n' >"$s/tree/a.go"
+jq '.rounds[0].files = [{path:"a.go",inlined:true,hunks:[[2,3]],outside:true},{path:"gone.go",inlined:true,hunks:[[2,3]],outside:true}]' \
+	"$s/prompts/context.json" >"$s/c" && mv "$s/c" "$s/prompts/context.json"
+approve_as "$s" "" divisor-guard-code '{"file":"a.go","line":1,"evidence":"# frozen"}'
+approve_as "$s" "" divisor-sre-code '{"file":"a.go","line":1,"evidence":"# frozen"}'
+out=$(bash "$SCRIPT" "$s" 2>/dev/null)
+assert_jq_str "$out" '[(.invalid // [])[] | "\(.agent):\(.reason)"] | join(",")' "divisor-sre-code:APPROVE_COLLIDED" "an unreadable file fails closed"
+rm -rf "$s"
+
 echo "Test: a re-dispatched reviewer cannot displace an accepted quote"
 # Case-032: the curator, re-dispatched, picked the guard's line; sorted order
 # (curator < guard) then handed the line to the curator and revoked the guard.

@@ -701,7 +701,7 @@ if [[ "$JSON" -eq 1 ]]; then
 	# not be able to break the document, and jq's own argument encoding is what
 	# guarantees that rather than a hand-rolled escape.
 	pr_objects=""
-	while IFS=$'\t' read -r pr head; do
+	while IFS=$'\t' read -r pr head _; do
 		[[ -n "$pr" ]] || continue
 		state="$(state_of "$pr")"
 		# Same scope the state was decided under, so the word describes the very
@@ -759,7 +759,7 @@ if [[ "$JSON" -eq 1 ]]; then
 		  pull_requests: .}'
 elif [[ "$TSV" -eq 1 ]]; then
 	# The head sha is a field here, so unlike the table this loop keeps it.
-	while IFS=$'\t' read -r pr head; do
+	while IFS=$'\t' read -r pr head _; do
 		[[ -n "$pr" ]] || continue
 		state="$(state_of "$pr")"
 		# Same scope the state was decided under, so the word describes the very

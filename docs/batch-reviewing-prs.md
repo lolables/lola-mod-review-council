@@ -84,6 +84,7 @@ requests](#gitlab-merge-requests) covers what differs. Elsewhere on this page,
    Requested re-reviews: 0/unlimited used this hour, next slot (now)
    Skipped (already reviewed at head, unchanged): (none)
    Ignored (author email): 924 920
+   Ignored (approved): (none)
    Queue (4): 929[quick] 927[quick] 917[standard] 914[standard]
 
    DRY RUN — nothing will be executed or posted. Re-run with --run to execute.
@@ -94,13 +95,14 @@ requests](#gitlab-merge-requests) covers what differs. Elsewhere on this page,
 The bracketed word on the `Queue` line is the PR's effort tier — how expensive a
 review it is about to be given. See "The word in brackets" below.
 
-Most of that plan prints on every run. Six lines are conditional:
+Most of that plan prints on every run. These lines are conditional:
 
 - `Deferred (hourly cap):` — only when the cap held a request back.
 - `Skipped (already reviewed at head, unchanged):` — replaced by
   `Forced re-review of unchanged PRs enabled (--force).` under `--force`.
 - `Ignored (author email):` — only on a batch run with a non-empty ignore list.
-- `Ignored (approved):` — only on a batch run under `--ignore-approved`.
+- `Ignored (not updated since <date>):` — only on a batch run under `--since`.
+- `Ignored (approved):` — only on a batch run, and not under `--include-approved`.
 - `Council accounts (<CODEOWNERS path> and Council accounts: on the default branch):`
   — only when the default branch names any.
 - `Council marker from another account (queued anyway):` — only when there is one.
@@ -337,12 +339,19 @@ It is deliberately separate from `--force`, which decides whether *already
 reviewed* PRs get queued — and admits every outstanding re-review request with
 them, hourly cap or no. `--force` will not re-review an ignored bot PR.
 
-## Ignoring PRs that are already approved
+## PRs that are already approved
 
-`--ignore-approved` drops any PR the forge reports as approved before it is
-classified, and lists it on the `Ignored (approved)` line. A PR somebody has
-approved has already had a human decide on it, so this is the cheapest way to
-keep the council off the ones that are only waiting to be merged.
+A batch leaves out any PR the forge reports as approved, and lists it on the
+`Ignored (approved)` line. Somebody has already decided on it, and it is usually
+only waiting to be merged. Three things ask for such a PR explicitly, and each
+brings it back:
+
+- `--include-approved` considers approved PRs like any other.
+- Naming the PR (`./scripts/review-open-prs.sh 123`).
+- An authorised `/review-council review` comment newer than the last verdict,
+  under the same hourly cap as any other request.
+
+`--force` is not one of them: it re-reviews PRs already reviewed at head.
 
 The value read is GitHub's own `reviewDecision`, and only `APPROVED` counts:
 
@@ -358,20 +367,23 @@ still wants attention, and an unreadable answer costs you a redundant review
 rather than a silent miss. GitLab has no `reviewDecision`; what counts as
 approved there is in [How GitHub notions map](#how-github-notions-map).
 
-Two things the flag deliberately does not do:
+**Commits pushed after an approval are not noticed.** Unless the branch is
+protected with "dismiss stale approvals", GitHub keeps an approval across later
+pushes, so a PR approved and then pushed to is skipped with those new commits
+unreviewed. Use `--include-approved` where that matters.
 
-- **It is not a default, and has no environment variable.** An approval says
-  what should happen to a PR, not that this council has looked at it. Turning it
-  on is a decision about a particular run.
-- **It does not check *what* was approved.** Unless the branch is protected with
-  "dismiss stale approvals", GitHub keeps an approval across later pushes, so a
-  PR approved and then pushed to still reads as `APPROVED` and is skipped with
-  those new commits unreviewed. Leave the flag off for a run that should see
-  them.
+`--ignore-approved`, the flag this used to need, is still accepted.
 
-Like the address list above, this is batch triage: naming one PR
-(`./scripts/review-open-prs.sh 123 --ignore-approved`) reviews that PR whatever
-its review decision says.
+## Limiting a batch by date
+
+`--since <YYYY-MM-DD>` leaves out PRs last updated before that date (UTC) and
+lists them on the `Ignored (not updated since <date>)` line. There is no
+default, and a PR you name is reviewed whatever its age.
+
+The date compared is the forge's own "updated" time, not when the PR was opened.
+An old PR that is still being worked on, or on which someone has just asked for
+a review, therefore stays in. The cost is that any comment or label counts as an
+update, so a bot that touches old PRs keeps them in as well.
 
 ## Which CLI runs the council
 
@@ -590,7 +602,7 @@ tokens are removed unless they belong to that host.
 | On GitHub                          | On GitLab                                                         |
 |------------------------------------|-------------------------------------------------------------------|
 | admin or write permission (re-review requests) | the Developer role or higher in the project, inherited group membership included |
-| `reviewDecision` is `APPROVED` (`--ignore-approved`) | approved, with at least one approver. GitLab reports an MR with no approval rule as approved with no approvers, and that does not count |
+| `reviewDecision` is `APPROVED` | approved, with at least one approver. GitLab reports an MR with no approval rule as approved with no approvers, and that does not count |
 | a collapsed verdict comment        | a verdict note whose first line is the retire banner (below)      |
 | a bot author (`quick` tier)        | the MR author's `bot` flag                                        |
 | `changedFiles`                     | the MR's `changes_count`; GitLab's `1000+` is read as 1000        |
@@ -645,7 +657,8 @@ anywhere else in the note does not count.
 ./scripts/review-open-prs.sh --cli opencode --run   # review through opencode
 ./scripts/review-open-prs.sh --no-ignore-emails --run              # bot PRs too
 ./scripts/review-open-prs.sh --ignore-email ci@corp.example --run  # skip one more
-./scripts/review-open-prs.sh --ignore-approved --run               # skip approved PRs
+./scripts/review-open-prs.sh --include-approved --run              # approved PRs too
+./scripts/review-open-prs.sh --since 2026-01-01 --run              # only PRs updated since then
 ./scripts/review-open-prs.sh --force --effort deep --run
 ```
 
@@ -660,7 +673,8 @@ else.
 
 Both scripts classify PRs through the same code, so this is the driver's own
 opinion rather than a second one about it. A PR reported here as `unreviewed` is
-a PR `review-open-prs.sh` would queue.
+a PR `review-open-prs.sh` would queue, unless it is approved or older than the
+driver's `--since` date: this report applies neither filter.
 
 ```console
 $ ./scripts/review-pr-status.sh --repo acme/widgets

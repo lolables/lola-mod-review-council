@@ -48,7 +48,7 @@ pr\ list*)
 		echo "gh: Could not resolve to a Repository." >&2
 		exit 1
 	}
-	printf '2\tbbbbbbb\n1\taaaaaaa\n'
+	printf '%s\n' "${STUB_PR_LIST:-$(printf '2\tbbbbbbb\n1\taaaaaaa')}"
 	;;
 # Single-PR target: `gh pr view <n> ... --json number,headRefOid`. Every PR
 # exists unless a test names one that does not, which real gh answers by
@@ -910,14 +910,13 @@ assert_contains "$OUT" "IGNORE_EMAILS" "usage documents the environment override
 
 # ---- Ignoring PRs that are already approved ---------------------------------
 # A PR someone has approved has already had a human decide on it, and a council
-# review costs real money. --ignore-approved drops those before they reach the
-# queue. Opt-in, not a default: an approval says what should happen to the PR,
-# not that this council has looked at it, and skipping on it silently would
-# change what an unflagged run costs and covers.
+# review costs real money, so a batch leaves those out. Three things ask for one
+# explicitly and bring it back: --include-approved, naming the PR, and an
+# authorised `/review-council review` comment on it.
 echo ""
-echo "Test: --ignore-approved skips a PR GitHub reports as APPROVED"
+echo "Test: a batch skips a PR GitHub reports as APPROVED"
 MOCK_DECISIONS="2	APPROVED"
-run_case "yes" --repo acme/widgets --run --ignore-approved
+run_case "yes" --repo acme/widgets --run
 MOCK_DECISIONS=""
 assert_contains "$OUT" "Ignored (approved)" "the plan reports the approved PR"
 assert_contains "$CMDS" "/pull/1" "the unapproved PR is still reviewed"
@@ -926,13 +925,13 @@ assert_equals "$CALLS" "1" "only the unapproved PR costs a review"
 assert_equals "$RC" "0" "the batch completes"
 
 echo ""
-echo "Test: an approved PR is reviewed when the flag is absent"
+echo "Test: --include-approved reviews an approved PR"
 MOCK_DECISIONS="2	APPROVED"
-run_case "yes" --repo acme/widgets --run
+run_case "yes" --repo acme/widgets --run --include-approved
 MOCK_DECISIONS=""
-assert_contains "$CMDS" "/pull/2" "approval alone does not skip a PR"
+assert_contains "$CMDS" "/pull/2" "the approved PR is queued"
 assert_not_contains "$OUT" "Ignored (approved)" "and the plan does not report a filter that is off"
-assert_equals "$CALLS" "2" "the default reviews every open PR"
+assert_equals "$CALLS" "2" "every open PR is reviewed"
 
 echo ""
 echo "Test: only APPROVED counts as approved"
@@ -940,22 +939,22 @@ echo "Test: only APPROVED counts as approved"
 # the PR still wants attention, which is the opposite of what this flag skips.
 MOCK_DECISIONS="1	CHANGES_REQUESTED
 2	REVIEW_REQUIRED"
-run_case "yes" --repo acme/widgets --run --ignore-approved
+run_case "yes" --repo acme/widgets --run
 MOCK_DECISIONS=""
 assert_equals "$CALLS" "2" "a rejecting or pending decision is not an approval"
 
 echo ""
 echo "Test: a review decision that cannot be read fails open to reviewing"
 MOCK_DECISIONS=""
-run_case "yes" --repo acme/widgets --run --ignore-approved
+run_case "yes" --repo acme/widgets --run
 assert_equals "$CALLS" "2" "an empty decision lookup never silently drops a PR"
 
 echo ""
-echo "Test: naming a single PR overrides --ignore-approved"
+echo "Test: naming a single PR overrides the approval filter"
 # As with the author deny-list: this is batch triage, and asking for #2 by
 # number or URL says which PR you want.
 MOCK_DECISIONS="2	APPROVED"
-run_case "yes" --repo acme/widgets 2 --run --ignore-approved
+run_case "yes" --repo acme/widgets 2 --run
 MOCK_DECISIONS=""
 assert_contains "$CMDS" "/pull/2" "asking for one PR by number is unambiguous"
 assert_equals "$CALLS" "1" "the named PR is reviewed"
@@ -964,17 +963,78 @@ echo ""
 echo "Test: an entirely approved queue exits cleanly and says what emptied it"
 MOCK_DECISIONS="1	APPROVED
 2	APPROVED"
-run_case "yes" --repo acme/widgets --run --ignore-approved
+run_case "yes" --repo acme/widgets --run
 MOCK_DECISIONS=""
 assert_equals "$CALLS" "0" "nothing is reviewed"
 assert_contains "$OUT" "Nothing to review" "an entirely approved queue says so"
-assert_contains "$OUT" "--ignore-approved" "and names the flag that emptied it"
+assert_contains "$OUT" "--include-approved" "and names the flag that brings them back"
 assert_equals "$RC" "0" "an empty queue is a clean exit, not a usage error"
 
 echo ""
-echo "Test: --help documents --ignore-approved"
+echo "Test: --help documents --include-approved"
 run_case "__eof__" --help
-assert_contains "$OUT" "--ignore-approved" "usage lists --ignore-approved"
+assert_contains "$OUT" "--include-approved" "usage lists --include-approved"
+
+echo ""
+echo "Test: --ignore-approved, now the default, is still accepted"
+MOCK_DECISIONS="2	APPROVED"
+run_case "yes" --repo acme/widgets --run --ignore-approved
+MOCK_DECISIONS=""
+assert_equals "$RC:$CALLS" "0:1" "a script that passes it keeps working"
+
+echo ""
+echo "Test: an authorised request brings an approved PR back"
+reset_comments
+write_comments 2 <<'JSON'
+{"comments":[{"author":{"login":"lead"},"authorAssociation":"MEMBER","createdAt":"2026-08-21T09:00:00Z",
+  "isMinimized":false,"viewerDidAuthor":false,"body":"/review-council review"}]}
+JSON
+MOCK_DECISIONS="2	APPROVED"
+MOCK_PERMS="lead	write"
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "Requested re-review: 2" "the request queues it"
+assert_contains "$OUT" "Ignored (approved): (none)" "and it is not listed as skipped"
+MOCK_PERMS="lead	read"
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "Ignored (approved): 2" "a request without write access does not"
+MOCK_PERMS=""
+MOCK_DECISIONS=""
+reset_comments
+
+# ---- A cutoff date for the batch ---------------------------------------------
+echo ""
+echo "Test: --since leaves out PRs last updated before the date"
+STUB_PR_LIST='2	bbbbbbb	2026-11-01T00:00:00Z
+1	aaaaaaa	2026-10-31T23:59:59Z'
+export STUB_PR_LIST
+run_case "__eof__" --repo acme/widgets --since 2026-11-01
+assert_contains "$OUT" "Unreviewed: 2" "a PR updated on the day itself is kept"
+assert_contains "$OUT" "Ignored (not updated since 2026-11-01): 1" "the older one is named, not dropped silently"
+assert_contains "$OUT" "Queue (1)" "and is not queued"
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "Queue (2)" "without --since every PR is considered"
+assert_not_contains "$OUT" "not updated since" "and the plan does not mention a cutoff"
+run_case "__eof__" --repo acme/widgets 1 --since 2026-11-01
+assert_contains "$OUT" "Queue (1)" "a PR named on the command line overrides the cutoff"
+run_case "yes" --repo acme/widgets --since 2026-12-01 --run
+assert_equals "$RC:$CALLS" "0:0" "a cutoff past every PR reviews nothing and exits clean"
+assert_contains "$OUT" "--since" "and names the flag that emptied the queue"
+STUB_PR_LIST='2	bbbbbbb
+1	aaaaaaa	2026-10-01T00:00:00Z'
+run_case "__eof__" --repo acme/widgets --since 2026-11-01
+assert_contains "$OUT" "Unreviewed: 2" "a PR with no readable date fails open to reviewing"
+unset STUB_PR_LIST
+
+echo ""
+echo "Test: --since refuses what is not a calendar date"
+for bad in yesterday 2026-13-01 2026-02-30 2026-1-1 20261101 "2026-11-01T00:00:00Z" ""; do
+	run_case "yes" --repo acme/widgets --run --since "$bad"
+	assert_equals "$RC:$CALLS" "2:0" "refused before anything runs: '$bad'"
+done
+run_case "yes" --repo acme/widgets --run --since
+assert_equals "$RC:$CALLS" "2:0" "a missing date is a usage error"
+run_case "__eof__" --help
+assert_contains "$OUT" "--since" "usage lists --since"
 
 # ---- Verdict detection ------------------------------------------------------
 # The mock's `pr list` reports PR 2 at head bbbbbbb and PR 1 at aaaaaaa, so a
@@ -1726,13 +1786,13 @@ assert_contains "$OUT" "Skipped (already reviewed at head, unchanged): 2" "and t
 reset_comments
 
 echo ""
-echo "Test: --ignore-approved on GitLab needs an actual approver"
+echo "Test: an approval on GitLab needs an actual approver"
 MOCK_DECISIONS='2	{"approved":true,"approved_by":[{"user":{"id":7,"username":"lead"}}]}'
-run_case "__eof__" "${GL[@]}" --ignore-approved
+run_case "__eof__" "${GL[@]}"
 assert_contains "$OUT" "Ignored (approved): 2" "an MR approved by someone is ignored"
 # GitLab reports approved with nobody approving when no rule is configured.
 MOCK_DECISIONS='2	{"approved":true,"approved_by":[]}'
-run_case "__eof__" "${GL[@]}" --ignore-approved
+run_case "__eof__" "${GL[@]}"
 MOCK_DECISIONS=""
 assert_contains "$OUT" "Ignored (approved): (none)" "approved with no approvers is not an approval"
 assert_contains "$OUT" "Unreviewed: 2 1" "and the MR is still queued"

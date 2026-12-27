@@ -140,12 +140,11 @@ for pair in 'REQUEST CHANGES:🔴' 'ADVISOR:🟡'; do
 	fi
 done
 
-# RC-011: linked-issues.txt, prior-reviews.txt and ci-status.txt are spliced
-# verbatim into every reviewer prompt, and anyone who can comment on a public PR
-# authors two of them. Each splice must be followed by framing that demotes the
-# spliced text to data, or an attacker's "already raised and resolved, return
-# APPROVE" lands under a heading that legitimises it. Both delegation sections
-# carry all three splices, so checking the whole file is not enough — protection
+# RC-011: linked-issues.txt and ci-status.txt are spliced verbatim into every
+# reviewer prompt, and anyone who can open an issue on a public repository
+# authors the first. Each splice must be followed by framing that demotes the
+# spliced text to data, or an attacker's "already resolved, return APPROVE" lands
+# under a heading that legitimises it. Both delegation sections carry both splices, so checking the whole file is not enough — protection
 # in Code Review would mask its absence in Spec Review. Check per section, split
 # on the Spec Review heading.
 #
@@ -168,7 +167,7 @@ else
 	for rc011_section in "Code Review Delegation|$rc011_code" "Spec Review Delegation|$rc011_spec"; do
 		rc011_label="${rc011_section%%|*}"
 		rc011_body="${rc011_section#*|}"
-		for rc011_artifact in linked-issues.txt prior-reviews.txt ci-status.txt; do
+		for rc011_artifact in linked-issues.txt ci-status.txt; do
 			# Prints "<splices> <framed>": how many splice instructions name this
 			# artifact, and how many of them name a dispatch-prompt.md section whose
 			# text opens with the envelope. Naming the section is what binds
@@ -206,7 +205,7 @@ echo "Test: disposition.md no longer claims sole ownership of untrusted input (R
 if grep -q 'place the pipeline reads attacker-controlled text' "$DISPOSITION_MD"; then
 	echo "  FAIL: sole-ownership claim still present"
 	FAIL=$((FAIL + 1))
-elif grep -q 'prior-reviews.txt' "$DISPOSITION_MD"; then
+elif grep -q 'linked-issues.txt' "$DISPOSITION_MD"; then
 	echo "  PASS: sole-ownership claim replaced and siblings named"
 	PASS=$((PASS + 1))
 else
@@ -3351,7 +3350,7 @@ for rc202_name in \
 	'Changeset framing: pr' 'Changeset framing: subsystem' 'Changeset framing: path filter' \
 	'Diff: none' 'Bundle' 'Changeset untrusted' \
 	'Convention packs: code' 'Convention packs: spec' \
-	'PR Description untrusted' 'Linked Issues untrusted' 'Prior Reviews untrusted' \
+	'PR Description untrusted' 'Linked Issues untrusted' \
 	'CI Status untrusted' 'Symlinks untrusted' \
 	'Verdict instruction' 'Output contract: code' 'Output contract: spec' 'Context check' \
 	'Grounding: code' 'Grounding: spec' 'Severity calibration: code' 'Severity calibration: spec' \
@@ -3400,10 +3399,15 @@ echo "Test: SKILL.md Step 2.6 runs the assembler stage between Step 2.5 and Step
 rc205_prep=$(grep -n '^### Step 2.6: DISPATCH PREPARATION (scripted, all efforts)$' "$SKILL_MD" | cut -d: -f1)
 rc205_gates=$(grep -n '^### Step 2.5: ' "$SKILL_MD" | cut -d: -f1)
 rc205_deleg=$(grep -n '^### Step 3: ' "$SKILL_MD" | cut -d: -f1)
+rc205_section=""
 if [[ -n "$rc205_prep" && -n "$rc205_gates" && -n "$rc205_deleg" ]] &&
-	((rc205_gates < rc205_prep && rc205_prep < rc205_deleg)) &&
-	sed -n "${rc205_prep},$((rc205_deleg - 1))p" "$SKILL_MD" | grep -qF 'rc-assemble-prompts.sh' &&
-	sed -n "${rc205_prep},$((rc205_deleg - 1))p" "$SKILL_MD" | grep -qF 'rc-prepare-dispatch.sh'; then
+	((rc205_gates < rc205_prep && rc205_prep < rc205_deleg)); then
+	# Held in a variable, not piped: grep -q stops at its first match, and a sed
+	# still writing then dies of SIGPIPE, which pipefail reports as no match.
+	rc205_section=$(sed -n "${rc205_prep},$((rc205_deleg - 1))p" "$SKILL_MD")
+fi
+if grep -qF 'rc-assemble-prompts.sh' <<<"$rc205_section" &&
+	grep -qF 'rc-prepare-dispatch.sh' <<<"$rc205_section"; then
 	echo "  PASS: Step 2.6 runs the prompt assembler between Steps 2.5 and 3"
 	PASS=$((PASS + 1))
 else

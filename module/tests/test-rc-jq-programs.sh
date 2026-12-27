@@ -34,10 +34,10 @@ out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" 'length' "3" "three distinct findings all survive"
 assert_jq_str "$out" '[.[].file] | join(",")' "a.go,b.go,c.go" "order and identity preserved"
 
-echo "Test 2: same file, same evidence, line within +-5 merges"
+echo "Test 2: same file, evidence and description, line within +-5 merges"
 input='[
- {"file":"a.go","line":10,"evidence":"e","severity":"LOW","agent":"x","description":"d1","recommendation":"r1"},
- {"file":"a.go","line":14,"evidence":"e","severity":"LOW","agent":"y","description":"d2","recommendation":"r2"}
+ {"file":"a.go","line":10,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"r1"},
+ {"file":"a.go","line":14,"evidence":"e","severity":"LOW","agent":"y","description":"d","recommendation":"r2"}
 ]'
 out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" 'length' "1" "within the window, merged"
@@ -46,22 +46,22 @@ echo "Test 3: the same evidence beyond the +-5 window is left alone"
 # The window is the whole reason a citation can be slightly off and still
 # verify; widening it silently would merge unrelated findings.
 input='[
- {"file":"a.go","line":10,"evidence":"e","severity":"LOW","agent":"x","description":"d1","recommendation":"r1"},
- {"file":"a.go","line":16,"evidence":"e","severity":"LOW","agent":"y","description":"d2","recommendation":"r2"}
+ {"file":"a.go","line":10,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"r1"},
+ {"file":"a.go","line":16,"evidence":"e","severity":"LOW","agent":"y","description":"d","recommendation":"r2"}
 ]'
 out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" 'length' "2" "outside the window, kept separate"
 
 echo "Test 4: two null lines merge, a null and a number do not"
 input='[
- {"file":"a.go","line":null,"evidence":"e","severity":"LOW","agent":"x","description":"d1","recommendation":"r1"},
- {"file":"a.go","line":null,"evidence":"e","severity":"LOW","agent":"y","description":"d2","recommendation":"r2"}
+ {"file":"a.go","line":null,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"r1"},
+ {"file":"a.go","line":null,"evidence":"e","severity":"LOW","agent":"y","description":"d","recommendation":"r2"}
 ]'
 out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" 'length' "1" "both null merges"
 input='[
- {"file":"a.go","line":null,"evidence":"e","severity":"LOW","agent":"x","description":"d1","recommendation":"r1"},
- {"file":"a.go","line":3,"evidence":"e","severity":"LOW","agent":"y","description":"d2","recommendation":"r2"}
+ {"file":"a.go","line":null,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"r1"},
+ {"file":"a.go","line":3,"evidence":"e","severity":"LOW","agent":"y","description":"d","recommendation":"r2"}
 ]'
 out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" 'length' "2" "null vs number stays separate"
@@ -70,12 +70,12 @@ echo "Test 5: the merged survivor keeps the highest severity, whatever the order
 # Order independence matters because agent dispatch order is not fixed: the
 # same review must not produce a HIGH on one run and a LOW on the next.
 low_first='[
- {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"d1","recommendation":"r1"},
- {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"y","description":"d2","recommendation":"r2"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"r1"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"y","description":"d","recommendation":"r2"}
 ]'
 high_first='[
- {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"y","description":"d2","recommendation":"r2"},
- {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"d1","recommendation":"r1"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"y","description":"d","recommendation":"r2"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"r1"}
 ]'
 out=$(run_jq dedup-findings.jq "$low_first")
 assert_jq_str "$out" '.[0].severity' "CRITICAL" "low first — max severity kept"
@@ -86,8 +86,8 @@ echo "Test 6: an unknown severity ranks below every known one"
 # sevrank returns 0 for anything unlisted. A typo'd severity must never
 # outrank a real CRITICAL and silently downgrade it.
 input='[
- {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"x","description":"d1","recommendation":"r1"},
- {"file":"a.go","line":1,"evidence":"e","severity":"SEVERE","agent":"y","description":"d2","recommendation":"r2"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"x","description":"d","recommendation":"r1"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"SEVERE","agent":"y","description":"d","recommendation":"r2"}
 ]'
 out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" '.[0].severity' "CRITICAL" "unknown severity does not displace CRITICAL"
@@ -95,15 +95,15 @@ assert_jq_str "$out" '.[0].severity' "CRITICAL" "unknown severity does not displ
 echo "Test 7: a cross-agent duplicate is credited, a self-duplicate is not"
 cross='[
  {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"boundary","recommendation":"use <="},
- {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"y","description":"untested","recommendation":"add a case"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"y","description":"boundary","recommendation":"add a case"}
 ]'
 out=$(run_jq dedup-findings.jq "$cross")
 assert_jq_str "$out" '.[0].provenance.consolidated_from | length' "1" "cross-agent duplicate credited"
 assert_jq_str "$out" '.[0].provenance.consolidated_from[0].agent' "x" "credit names the other agent"
 assert_jq_str "$out" '.[0].provenance.consolidated_from[0].angle' "boundary" "credit carries the angle"
 self='[
- {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"first","recommendation":"r"},
- {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"x","description":"second","recommendation":"r"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"same","recommendation":"r"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"x","description":"same","recommendation":"r"}
 ]'
 out=$(run_jq dedup-findings.jq "$self")
 assert_jq_str "$out" '(.[0].provenance.consolidated_from // []) | length' "0" "self-duplicate not credited"
@@ -115,21 +115,21 @@ echo "Test 7b: the survivor's text is the text of the severity it carries (RC-06
 # defect's severity. The more severe finding now survives whole; the other is
 # credited with its own severity and angle.
 out=$(run_jq dedup-findings.jq "$cross")
-assert_jq_str "$out" '[.[0].agent, .[0].severity, .[0].description] | join("|")' "y|HIGH|untested" "low first — the HIGH finding survives whole"
+assert_jq_str "$out" '[.[0].agent, .[0].severity, .[0].recommendation] | join("|")' "y|HIGH|add a case" "low first — the HIGH finding survives whole"
 assert_jq_str "$out" '.[0].provenance.consolidated_from[0].severity' "LOW" "the credit keeps its own severity"
 reversed=$(jq -c 'reverse' <<<"$cross")
 out=$(run_jq dedup-findings.jq "$reversed")
-assert_jq_str "$out" '[.[0].agent, .[0].severity, .[0].description] | join("|")' "y|HIGH|untested" "high first — the same survivor"
+assert_jq_str "$out" '[.[0].agent, .[0].severity, .[0].recommendation] | join("|")' "y|HIGH|add a case" "high first — the same survivor"
 # Credits gathered before the survivor changes move with it, minus any naming
 # the new survivor's own author.
 chain='[
- {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"dx","recommendation":"r"},
- {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"y","description":"dy","recommendation":"r"},
- {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"w","description":"dw","recommendation":"r"},
- {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"y","description":"dy2","recommendation":"r"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"x","description":"d","recommendation":"rx"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"y","description":"d","recommendation":"ry"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"LOW","agent":"w","description":"d","recommendation":"rw"},
+ {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"y","description":"d","recommendation":"ry2"}
 ]'
 out=$(run_jq dedup-findings.jq "$chain")
-assert_jq_str "$out" '[.[0].agent, .[0].description] | join("|")' "y|dy2" "the latest, most severe finding survives"
+assert_jq_str "$out" '[.[0].agent, .[0].recommendation] | join("|")' "y|ry2" "the latest, most severe finding survives"
 assert_jq_str "$out" '[.[0].provenance.consolidated_from[].agent] | sort | join(",")' "w,x" "earlier credits carried, the survivor's own dropped"
 
 echo "Test 8: an empty input yields an empty array, not null"
@@ -142,17 +142,32 @@ echo "Test 8b: a script finding is never merged, either way round (RC-076)"
 # survives whole") and validation then retracted the CRITICAL. The mark is what
 # keeps it out, in both directions: it is neither folded nor a survivor.
 script='{"file":"leak","line":1,"evidence":"/etc/passwd","severity":"HIGH","agent":"rc-check-symlinks","description":"ds","recommendation":"rs","provenance":{"validator":{"result":"SCRIPT"}}}'
-input="[{\"file\":\"leak\",\"line\":1,\"evidence\":\"/etc/passwd\",\"severity\":\"CRITICAL\",\"agent\":\"x\",\"description\":\"dc\",\"recommendation\":\"r\"},
+input="[{\"file\":\"leak\",\"line\":1,\"evidence\":\"/etc/passwd\",\"severity\":\"CRITICAL\",\"agent\":\"x\",\"description\":\"ds\",\"recommendation\":\"r\"},
  $script,
- {\"file\":\"leak\",\"line\":2,\"evidence\":\"/etc/passwd\",\"severity\":\"LOW\",\"agent\":\"y\",\"description\":\"dl\",\"recommendation\":\"r\"}]"
+ {\"file\":\"leak\",\"line\":2,\"evidence\":\"/etc/passwd\",\"severity\":\"LOW\",\"agent\":\"y\",\"description\":\"ds\",\"recommendation\":\"r\"}]"
 out=$(run_jq dedup-findings.jq "$input")
 assert_jq_str "$out" '[.[] | .agent] | join(",")' "x,rc-check-symlinks" "the script finding stands where it was; the reviewer LOW merges"
 script_compact=$(jq -c . <<<"$script")
 assert_jq_str "$out" '.[1] | tojson' "$script_compact" "the script finding passes through untouched"
 assert_jq_str "$out" '[.[0].provenance.consolidated_from[].agent] | join(",")' "y" "the CRITICAL absorbs only the reviewer duplicate"
-out=$(run_jq dedup-findings.jq "[$script, {\"file\":\"leak\",\"line\":1,\"evidence\":\"/etc/passwd\",\"severity\":\"LOW\",\"agent\":\"x\",\"description\":\"dl\",\"recommendation\":\"r\"}]")
+out=$(run_jq dedup-findings.jq "[$script, {\"file\":\"leak\",\"line\":1,\"evidence\":\"/etc/passwd\",\"severity\":\"LOW\",\"agent\":\"x\",\"description\":\"ds\",\"recommendation\":\"r\"}]")
 assert_jq_str "$out" 'length' "2" "a less severe reviewer duplicate is not folded into it either"
 assert_jq_str "$out" '.[0].provenance.consolidated_from' "null" "the script finding gains no credit"
+
+echo "Test 8c: findings that quote one line for different defects both survive (RC-354)"
+# On a one-line change every reviewer has the same line to quote. Matching on
+# the quote alone folded a Cygwin defect into a JRuby one (openvox#245), and one
+# agent's second defect into its first with no credit at all (openvox#225), so
+# neither reached the arbiter or the posted comment. Whether two descriptions
+# are one defect is a judgement, which cross-agent consolidation makes.
+input='[
+ {"file":"a.rb","line":16,"evidence":"e","severity":"MEDIUM","agent":"x","description":"false on JRuby","recommendation":"r"},
+ {"file":"a.rb","line":16,"evidence":"e","severity":"HIGH","agent":"y","description":"Cygwin takes native paths","recommendation":"r"},
+ {"file":"a.rb","line":16,"evidence":"e","severity":"LOW","agent":"x","description":"no spec covers it","recommendation":"r"}
+]'
+out=$(run_jq dedup-findings.jq "$input")
+assert_jq_str "$out" '[.[] | "\(.agent):\(.severity)"] | join(",")' "x:MEDIUM,y:HIGH,x:LOW" "all three stand, across agents and within one"
+assert_jq_str "$out" '[.[].provenance.consolidated_from // empty] | length' "0" "nothing is credited as merged"
 
 # ---------------------------------------------------------------------------
 echo "Test 9: consolidation merges a cluster and conserves every bystander"
@@ -175,6 +190,39 @@ assert_jq_str "$out" '.consolidation_records | length' "1" "one consolidation re
 echo "Test 10: the cluster primary is the most severe member"
 assert_jq_str "$out" '.verified[0].severity' "MEDIUM" "MEDIUM outranks LOW as primary"
 assert_jq_str "$out" '.verified[0].provenance.consolidated_from[0].agent' "y" "the folded member is credited"
+
+echo "Test 10b: a folded finding hands over the credits it was carrying (RC-355)"
+# openvox#380: dedup credited the Operator on the Guard's finding, then the
+# Guard was folded into the Adversary and that credit went with it. Holding no
+# finding, the Operator's filed REQUEST CHANGES was published as APPROVE.
+doc='{"verified":[
+ {"id":"F1","file":"t.rb","line":340,"evidence":"e1","severity":"HIGH","agent":"adv","verdict":"REQUEST CHANGES","description":"d1","recommendation":"r1","provenance":{}},
+ {"id":"F2","file":"t.rb","line":340,"evidence":"e","severity":"HIGH","agent":"guard","verdict":"REQUEST CHANGES","description":"d2","recommendation":"r2",
+  "provenance":{"consolidated_from":[{"agent":"sre","severity":"HIGH","angle":"d3","recommendation":"r3"}]}}]}'
+out=$(run_jq consolidate-clusters.jq "$doc" --argjson clusters '[{"members":[{"id":"F1","file":"t.rb","line":340,"agent":"adv"},{"id":"F2","file":"t.rb","line":340,"agent":"guard"}]}]')
+assert_jq_str "$out" '[.verified[0].provenance.consolidated_from[].agent] | join(",")' "guard,sre" "the guard and the reviewer it carried are both credited"
+assert_jq_str "$out" '.duplicates_consolidated' "1" "only the finding removed here is counted"
+declared='{"adv":"REQUEST CHANGES","guard":"REQUEST CHANGES","sre":"REQUEST CHANGES"}'
+withv=$(jq -c --argjson d "$declared" '. + {verdicts:$d, stripped:[]}' <<<"$out")
+out=$(run_jq recompute-verdicts.jq "$withv" --argjson declared "$declared")
+assert_jq_str "$out" '.doc.verdicts.sre' "REQUEST CHANGES" "the carried reviewer keeps the verdict it filed"
+
+echo "Test 10c: a member's id picks one of several findings at one line (RC-356)"
+# file, line and agent name both of x's findings; clustering one must not fold
+# the other, which is a different defect.
+doc='{"verified":[
+ {"id":"F1","file":"a.rb","line":16,"evidence":"e","severity":"MEDIUM","agent":"x","verdict":"APPROVE","description":"one","recommendation":"r","provenance":{}},
+ {"id":"F2","file":"a.rb","line":16,"evidence":"e","severity":"LOW","agent":"x","verdict":"APPROVE","description":"two","recommendation":"r","provenance":{}},
+ {"id":"F3","file":"a.rb","line":16,"evidence":"e","severity":"HIGH","agent":"y","verdict":"REQUEST CHANGES","description":"one again","recommendation":"r","provenance":{}}]}'
+out=$(run_jq consolidate-clusters.jq "$doc" --argjson clusters '[{"members":[{"id":"F1","file":"a.rb","line":16,"agent":"x"},{"id":"F3","file":"a.rb","line":16,"agent":"y"}]}]')
+assert_jq_str "$out" '[.verified[].id] | join(",")' "F2,F3" "only the named finding is folded"
+assert_jq_str "$out" '[.verified[] | select(.id == "F3") | .provenance.consolidated_from[].angle] | join(",")' "one" "and only its angle is credited"
+out=$(run_jq consolidate-clusters.jq "$doc" --argjson clusters '[{"members":[{"id":"F1","file":"a.rb","line":16,"agent":"x"},{"id":"F2","file":"a.rb","line":16,"agent":"x"}]}]')
+assert_jq_str "$out" '[.verified[].id] | join(",")' "F1,F3" "one agent's two findings can be merged by id"
+out=$(run_jq consolidate-clusters.jq "$doc" --argjson clusters '[{"members":[{"id":"F9","file":"a.rb","line":16,"agent":"x"},{"id":"F3","file":"a.rb","line":16,"agent":"y"}]}]')
+assert_jq_str "$out" '.verified | length' "3" "an id that names no finding folds nothing"
+out=$(run_jq consolidate-clusters.jq "$doc" --argjson clusters '[{"members":[{"id":"F2","file":"a.rb","line":16,"agent":"y"},{"id":"F3","file":"a.rb","line":16,"agent":"y"}]}]')
+assert_jq_str "$out" '.verified | length' "3" "nor does an id that contradicts the agent beside it"
 
 echo "Test 11: REQUEST CHANGES anywhere in a cluster wins the merged verdict"
 # An APPROVE primary must not launder a REQUEST CHANGES filed by a member it
@@ -228,8 +276,8 @@ echo "Test 15: a folded finding's impact travels with its credit"
 # key: the credit must not claim a consequence nobody stated.
 imp='[
  {"file":"a.go","line":1,"evidence":"e","severity":"HIGH","agent":"x","description":"leak","recommendation":"r1","impact":"tokens reach logs"},
- {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"y","description":"worse","recommendation":"r2","impact":"RCE"},
- {"file":"a.go","line":2,"evidence":"e","severity":"MEDIUM","agent":"z","description":"note","recommendation":"r3"}
+ {"file":"a.go","line":1,"evidence":"e","severity":"CRITICAL","agent":"y","description":"leak","recommendation":"r2","impact":"RCE"},
+ {"file":"a.go","line":2,"evidence":"e","severity":"MEDIUM","agent":"z","description":"leak","recommendation":"r3"}
 ]'
 out=$(run_jq dedup-findings.jq "$imp")
 assert_jq_str "$out" '.[0].provenance.consolidated_from | map(select(.agent == "x")) | .[0].impact' "tokens reach logs" "dedup credit carries impact"

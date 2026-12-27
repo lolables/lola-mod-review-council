@@ -117,8 +117,8 @@ reads each agent's `verdicts/{agent}.json` (written by `rc-extract-verdict.sh`
 - `total_findings`: count before mechanical verification (verified +
   correctable + stripped).
 - `duplicates_consolidated`: count of duplicate findings merged away —
-  exact duplicates removed by `rc-verify-evidence.sh` (same file, evidence,
-  and line within ±5) plus semantic cross-agent duplicates merged by Step 3c.
+  exact duplicates removed by `rc-verify-evidence.sh` (same file, evidence and
+  description, and line within ±5) plus semantic cross-agent duplicates merged by Step 3c.
 - `consolidation_records`: one record per semantic cluster
   (`{primary, merged}`), added by Step 3c for the report renderer. Absent
   when no semantic consolidation occurred.
@@ -260,6 +260,7 @@ line; a quote that occurs more than once must cite a line it occupies.
 `APPROVE_COLLIDED` means the quote passed all of that but cites the same line
 text another code reviewer's accepted quote in that round already cites (the
 first raw file in sorted order keeps it; a rejected verdict reserves nothing).
+When every line the round offers is already cited, a repeat is accepted.
 The check is waived for a
 round in which no file has such a line, and when there is no diff (`--scope
 all`). `CONTEXT_MISSING` means the extractor could not
@@ -526,7 +527,8 @@ Log each conversion:
 Different personas often flag the **same underlying defect** from different
 angles (e.g. a bare `except` as a security swallow, an untested failure path,
 and an observability gap). Exact dedup in `rc-verify-evidence.sh` does not
-catch these — the descriptions differ. Consolidate them so one defect counts
+catch these — it merges only findings with the same description, so findings
+that quote the same line in different words all reach this step. Consolidate them so one defect counts
 once while every angle is preserved.
 
 **Token guard — skip this step entirely (no model reasoning, do not write a
@@ -544,12 +546,14 @@ Otherwise:
    cluster them.
 3. Write `verdicts/_meta/clusters.json` — a members-only manifest conforming to
    `references/consolidation-schema.json`. Each cluster lists 2+ members by
-   `{file, line, agent}`:
+   `{id, file, line, agent}`, copied from the finding. Always give the `id`:
+   one agent can file two different defects at one line, and without it both
+   are folded.
 
    ```json
    {"clusters":[{"members":[
-     {"file":"svc/load.py","line":42,"agent":"divisor-adversary-code"},
-     {"file":"svc/load.py","line":42,"agent":"divisor-testing-code"}
+     {"id":"F1","file":"svc/load.py","line":42,"agent":"divisor-adversary-code"},
+     {"id":"F4","file":"svc/load.py","line":42,"agent":"divisor-testing-code"}
    ]}]}
    ```
 

@@ -117,7 +117,25 @@ forge_auth_check() {
 	}
 }
 
-# forge_collect_prs -> "<iid>\t<sha>" lines on stdout, newest first, and one of:
+# A GitLab timestamp as whole-second UTC, or "" when it cannot be read; prepended
+# to the programs that need it. forge_comments_for says why the shape matters.
+# shellcheck disable=SC2016 # $d and $offset are jq bindings.
+GITLAB_UTC_STAMP_JQ='
+def utc_stamp:
+	([ try (
+		capture("^(?<b>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})$")
+		| (if .z == "Z" then 0
+		   else (.z[1:] | gsub(":"; "")) as $d
+		     | (if .z[0:1] == "-" then -1 else 1 end)
+		       * (($d[0:2] | tonumber) * 3600 + ($d[2:4] | tonumber) * 60)
+		   end) as $offset
+		| ((.b + "Z") | fromdateiso8601) - $offset
+		| todate
+	) ] | .[0]) // "";
+'
+
+# forge_collect_prs -> "<iid>\t<sha>\t<updated_at in UTC>" lines on stdout, newest
+# first (a named MR carries no date: nothing filters it), and one of:
 #
 #   0  the lookup answered. Output may still be empty, which means the
 #      project genuinely has no open merge requests.
@@ -138,8 +156,8 @@ forge_collect_prs() {
 		# only thing that tells the operator why the listing broke.
 		raw="$(_gl api --hostname "$FORGE_HOST" --paginate \
 			"projects/${REPO//\//%2F}/merge_requests?state=opened&per_page=100")" || return 2
-		raw="$(printf '%s' "$raw" | jq -s -r \
-			'add // [] | sort_by(.iid) | reverse | .[] | [.iid, .sha] | @tsv')" || return 2
+		raw="$(printf '%s' "$raw" | jq -s -r "$GITLAB_UTC_STAMP_JQ"'
+			add // [] | sort_by(.iid) | reverse | .[] | [.iid, .sha, ((.updated_at // "") | utc_stamp)] | @tsv')" || return 2
 	fi
 	printf '%s' "$raw"
 }
@@ -185,18 +203,7 @@ forge_comments_for() {
 	# 0 matches no GitLab user, so "not ours" is the answer instead.
 	[[ "$viewer" =~ ^[1-9][0-9]*$ ]] || viewer=0
 	notes="$(_gl_list "merge_requests/$1/notes?per_page=100&sort=asc&order_by=created_at")" || return 0
-	printf '%s' "$notes" | jq -c --argjson viewer "$viewer" '
-		def utc_stamp:
-			([ try (
-				capture("^(?<b>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})$")
-				| (if .z == "Z" then 0
-				   else (.z[1:] | gsub(":"; "")) as $d
-				     | (if .z[0:1] == "-" then -1 else 1 end)
-				       * (($d[0:2] | tonumber) * 3600 + ($d[2:4] | tonumber) * 60)
-				   end) as $offset
-				| ((.b + "Z") | fromdateiso8601) - $offset
-				| todate
-			) ] | .[0]) // "";
+	printf '%s' "$notes" | jq -c --argjson viewer "$viewer" "$GITLAB_UTC_STAMP_JQ"'
 		{comments: [ .[] | select((.system // false) | not)
 		  | { author: {login: (.author.username // "")},
 		      body: (.body // ""),

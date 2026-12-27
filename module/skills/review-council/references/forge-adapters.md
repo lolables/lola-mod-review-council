@@ -61,9 +61,15 @@ stub that pretends to work.
 | `rc_forge_fetch_links <pr> <owner> <repo> <head_sha>` | `[{path, target}]`, target string or null | `head-links.json` (see below) |
 | `rc_forge_fetch_merge_base <pr> <owner> <repo> <head_sha>` | `<sha>` (40 hex, or empty)          | `Base SHA:` in `session.txt` (see below) |
 
+`rc_forge_fetch_issue` is only ever called for the repository under review. An
+issue URL naming another repository is listed in `linked-issues.txt` as not
+read: the pull request's author chooses it, and fetching it with the operator's
+credentials could carry a private issue into a public comment.
+
 `prior-reviews.txt` needs both review functions and is skipped unless both
 exist, so a half-implemented adapter cannot report "no inline comments" for a
-call it never makes.
+call it never makes. It is kept in the session for the operator and reaches no
+reviewer prompt: `phases/delegate.md` says why.
 
 On re-review, entries older than reply window start (see "Reply window") condensed into `## Earlier review history (condensed)`: one row per entry, newest first, first body line cut to 160 characters, capped at 4096 bytes with count of what was omitted. Entries inside window rendered in full.
 

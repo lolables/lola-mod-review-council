@@ -458,13 +458,43 @@ cited_line() { # path n
 	printf '%s' "${text%"${text##*[![:space:]]}"}"
 }
 
+# True unless every line the context check could accept in this round is
+# already held: a non-blank line outside the hunks of a round file, whose
+# trimmed text no earlier verdict claimed. A round of one small file can have a
+# single such line, and then every reviewer after the first has nothing else to
+# quote, so a repeat is not evidence of a copied quote. Fails closed: a file it
+# cannot read, or a scan that errors, counts as a free line left, which keeps
+# the collision a rejection.
+free_line_left() { # vd round
+	local vd="$1" round="$2" files path hunks fpath outside line_text
+	files=$(jq -r '.files[] | select(.outside == true)
+		| [.path, (.hunks | map("\(.[0]) \(.[1])") | join(";"))] | @tsv' <<<"$round") || return 0
+	while IFS=$'\t' read -r path hunks; do
+		[[ -n "$path" ]] || continue
+		fpath=$(resolve "$path")
+		# shellcheck disable=SC2310 # a predicate; any failure in it reads as "no".
+		path_in_root "$fpath" && [[ -f "$fpath" ]] || return 0
+		outside=$(LC_ALL=C awk -v hunks="$hunks" '
+			BEGIN { n = split(hunks, h, ";"); for (i = 1; i <= n; i++) { split(h[i], p, " "); lo[i] = p[1] + 0; hi[i] = p[2] + 0 } }
+			{ for (i = 1; i <= n; i++) if (NR >= lo[i] && NR <= hi[i]) next; print }' "$fpath") || return 0
+		while IFS= read -r line_text; do
+			line_text="${line_text#"${line_text%%[![:space:]]*}"}"
+			line_text="${line_text%"${line_text##*[![:space:]]}"}"
+			[[ -n "$line_text" ]] || continue
+			[[ -n "${context_claims["$vd"$'\t'"$line_text"]:-}" ]] || return 0
+		done <<<"$outside"
+	done <<<"$files"
+	return 1
+}
+
 # Decide the context check for one zero-finding APPROVE. Sets `gate_out` to
 # `ok` or `<REASON><TAB><detail>`, and on an accepted quote `gate_claim` to the
 # round and cited line text the caller then records as held, and `gate_line`
 # to the line the caller records when the quote's own line was wrong. Run directly
 # rather than in a command substitution so that claim can reach the caller.
-# Fails closed by construction: `ok` is assigned in exactly two places, after
-# the waiver and after every check has passed; the caller presets a rejection
+# Fails closed by construction: `ok` is assigned in exactly three places, after
+# the waiver, after every check has passed, and after every check has passed
+# on a line no other line in the round could replace; the caller presets a rejection
 # and rejects anything but `ok`. Called under `||`, so a command that fails in
 # here neither aborts the run nor returns early: it leaves a variable empty,
 # and the next check rejects on that.
@@ -560,8 +590,16 @@ context_gate() { # rel block
 		# line (#113): the collision gets a re-dispatch of its own rather than
 		# spending the one a missing look costs.
 		elif [[ -n "${context_claims["$claim"]:-}" ]]; then
-			holder=$(detail_str "${context_claims["$claim"]}")
-			gate_out=$'APPROVE_COLLIDED\t'"context_check cites the same line as ${holder}'s in this round. Each reviewer quotes a line it chose from its own reading of the files; quote a different line, from your listed lines when the prompt names them."
+			# A line every reviewer had to share is the exception: when no unheld
+			# line is left in the round, the repeat is accepted and the line stays
+			# with its first holder.
+			# shellcheck disable=SC2310 # free_line_left fails closed by itself.
+			if free_line_left "$vd" "$round"; then
+				holder=$(detail_str "${context_claims["$claim"]}")
+				gate_out=$'APPROVE_COLLIDED\t'"context_check cites the same line as ${holder}'s in this round. Each reviewer quotes a line it chose from its own reading of the files; quote a different line, from your listed lines when the prompt names them."
+			else
+				gate_out=ok
+			fi
 		else
 			gate_out=ok
 			gate_claim="$claim"

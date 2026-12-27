@@ -33,8 +33,8 @@ forge_auth_check() {
 	}
 }
 
-# forge_collect_prs -> "<number>\t<headRefOid>" lines on stdout, newest first,
-# and one of:
+# forge_collect_prs -> "<number>\t<headRefOid>\t<updatedAt>" lines on stdout,
+# newest first (a named PR carries no updatedAt: nothing filters it), and one of:
 #
 #   0  the lookup answered. Output may still be empty, which means the
 #      repository genuinely has no open PRs.
@@ -58,7 +58,7 @@ forge_collect_prs() {
 		# about to be told the listing broke, and gh's message is the only
 		# thing that says why.
 		raw="$(gh pr list --repo "$REPO" --state open --limit 500 \
-			--json number,headRefOid --jq 'sort_by(.number) | reverse | .[] | [.number, .headRefOid] | @tsv')" || return 2
+			--json number,headRefOid,updatedAt --jq 'sort_by(.number) | reverse | .[] | [.number, .headRefOid, .updatedAt] | @tsv')" || return 2
 	fi
 	printf '%s' "$raw"
 }

@@ -221,7 +221,8 @@ flowchart TD
    with the evidence matcher against the round and hunks in `prompts/context.json`, and not the line text another
    code reviewer's accepted quote in the same round already cites. A quote accepted by an earlier extraction and
    unchanged keeps its line, so a re-dispatched reviewer cannot displace it; otherwise raw files are taken in sorted
-   byte order and the first keeps the line. A rejected verdict reserves nothing, and any verdict JSON an earlier
+   byte order and the first keeps the line. When no unclaimed line is left in the round, as on a very small file, a
+   repeat is accepted: a re-dispatch would have nothing else to quote. A rejected verdict reserves nothing, and any verdict JSON an earlier
    extraction wrote for it is removed, so verification never ingests a verdict this run refused. Without it a no-look APPROVE
    costs nothing to file. Spec reviewers are never checked. A quote that occurs once in its file is placed there
    whatever line it cites, and the verdict JSON records that line (#113). A collision is `APPROVE_COLLIDED` and gets a
@@ -449,7 +450,8 @@ the next run, the same way clones are capped. Runs that produce nothing are capp
 created before the changeset scan decides whether there is anything to review, so a no-op review still leaves one
 behind. The session a run is currently using is never evicted, whatever the cap.
 
-When reviewing a PR, additional artifacts are created: `pr-metadata.txt`, `linked-issues.txt`, `prior-reviews.txt`,
+When reviewing a PR, additional artifacts are created: `pr-metadata.txt`, `linked-issues.txt`,
+`prior-reviews.txt` (formal reviews and inline comments, for the operator only: no reviewer prompt carries it, so findings stay independent, RC-359),
 `ci-status.txt`, `head-links.json` (every symlink in the head tree, when it could be listed whole; a local review lists its index) and `symlinks.txt` (written for any review whose diff changes a link). On a re-review (the council's marker comment already exists on the PR), `pr-conversation.txt`
 is added too, and `prior-settlements.json` and `prior-settlements.txt` when the anchored verdict carries a readable ledger — untrusted replies posted since the previous run read the thread, on GitHub and GitLab (GitHub reviews and inline review comments included). Every PR review also writes `conversation-seen.txt`, the snapshot the verdict's marker carries as `seen=`. When the anchor matched the council's login it also writes `previous-verdict-sha.txt` (the anchored verdict's 40-hex head), which the comment's `**This run:**` line compares with the current head, and `other-account-verdicts.txt` (how many verdicts by the council's other accounts are also shown, without the obsolete banner). The council's accounts are the run's login plus CODEOWNERS `@user` owners and `Council accounts:` from the configuration source; only their verdicts anchor, and a marker from anyone else is ignored. Bot accounts' comments and every comment with a column-0 marker line are left out of the replies and counted in the file's header; an earlier comment edited inside the window is a reply, with an `Edited:` line. Reply bodies are scrubbed (`rc_md_scrub`, CommonMark rules, scrubbing more when unsure) and capped in bytes (reply 8 KB, review 4 KB, inline comment 2 KB); each file's budget (`pr-conversation.txt` 64 KB, `prior-reviews.txt` 32 KB per section) is shared equally among authors, newest first, and the `**This run:**` line says how many replies were left out for size. On a re-review, `prior-reviews.txt` condenses entries older than the reply window into a capped "Earlier review history" table; none is condensed when the verdict was anchored on the marker alone.
 

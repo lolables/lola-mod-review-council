@@ -516,7 +516,9 @@ review's tree). Re-run a review rather than resuming one older than that.
   request whose files would take more than `REVIEW_COUNCIL_CHECKOUT_MAX_BYTES`
   (default 2 GiB) once checked out is not cloned either. That size is asked of
   GitHub before the clone, and the review falls back to the diff when GitHub
-  cannot say; on other hosts it is not checked. Files are checked out exactly as
+  cannot say, as for a tree of very many files; on other hosts it is not
+  checked. A pull request you have checked out yourself (`gh pr checkout`) is
+  reviewed in place, with no clone and none of these limits. Files are checked out exactly as
   committed: Git LFS files appear as their pointers, and `.gitattributes` line
   ending or encoding conversions are not applied.
   Committed symbolic links are written as plain files holding their target

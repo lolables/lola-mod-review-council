@@ -44,6 +44,12 @@
 # shellcheck source=module/skills/review-council/scripts/lib/glab-env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../glab-env.sh"
 
+# How messages name this forge's CLI: preparation tells the user what to install
+# or run without knowing which forge it is.
+RC_FORGE_CLI="glab"
+RC_FORGE_CLI_URL="https://gitlab.com/gitlab-org/cli"
+RC_FORGE_PR_CMD="glab mr"
+
 # Gate outcomes for this process, keyed by host: empty when admitted, else the
 # refusal. Declared global so it survives being sourced from inside a function.
 declare -gA RC_FORGE_GL_GATE=()
@@ -92,13 +98,22 @@ rc_forge_glab_admits() {
 
 rc_forge_fetch_pr() {
 	local mr_number="$1" owner="$2" repo="$3" host="${forge_host:-gitlab.com}"
-	local mr_json
+	local mr_json err_file status=0
 	RC_FORGE_GL_DIFF_BASE=""
 	RC_FORGE_GL_DIFF_HEAD=""
 
-	rc_forge_glab_admits "$host" "$owner" "$repo" || return 0
+	if ! rc_forge_glab_admits "$host" "$owner" "$repo"; then
+		pr_fetch_error="${RC_FORGE_GL_GATE[$host]:-no GitLab project is known to look it up in}"
+		return 0
+	fi
+	err_file=$(mktemp) || {
+		pr_fetch_error="no temporary file could be created: no space left, or TMPDIR is not writable"
+		return 0
+	}
 	mr_json=$(rc_forge_glab 30 "$host" mr view "$mr_number" -R "${host}/${owner}/${repo}" \
-		--output json 2>/dev/null || echo "")
+		--output json 2>"$err_file") || status=$?
+	[[ "$status" -eq 0 ]] || pr_fetch_error=$(rc_why_failed "glab mr view" "$status" 30 "$(<"$err_file")")
+	rm -f "$err_file"
 
 	[[ -n "$mr_json" ]] || return 0
 
@@ -145,19 +160,19 @@ rc_forge_fetch_merge_base() {
 # changes.
 rc_forge_fetch_diff() {
 	local mr_number="$1" owner="$2" repo="$3" out_file="$4" host="${forge_host:-gitlab.com}"
-	local err reason status=0
+	local err max="${5:-52428800}" status=0
 
 	: >"$out_file"
 	if ! rc_forge_glab_admits "$host" "$owner" "$repo"; then
 		echo "the merge request's project or host is not one glab may be asked about"
 		return 1
 	fi
-	err=$(rc_forge_glab 30 "$host" mr diff "$mr_number" -R "${host}/${owner}/${repo}" --raw \
-		2>&1 >"$out_file") || status=$?
-	[[ "$status" -ne 0 ]] || return 0
+	err=$({ rc_forge_glab 30 "$host" mr diff "$mr_number" -R "${host}/${owner}/${repo}" --raw 2>&3 |
+		head -c "$((max + 1))" >"$out_file"; } 3>&1) || status=$?
+	# Cut short by `head`, glab fails on the closed pipe. That is the size.
+	[[ "$status" -ne 0 ]] && (($(wc -c <"$out_file") <= max)) || return 0
 	: >"$out_file"
-	reason=$(grep -m1 . <<<"$err") || reason="glab mr diff exited ${status}"
-	rc_single_line "$reason"
+	rc_why_failed "glab mr diff" "$status" 30 "$err"
 	return 1
 }
 

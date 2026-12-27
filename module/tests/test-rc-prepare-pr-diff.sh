@@ -351,7 +351,7 @@ while IFS='|' read -r tc_label tc_action tc_reason; do
 		script=$(
 			sed -n 1p "$gitbin/git"
 			# shellcheck disable=SC2016 # wrapper source, expanded when it runs
-			printf 'if printf "%%s\\n" "$@" | grep -qx -- --no-textconv; then echo "diff --git a/partial.go b/partial.go"; %s; fi\n' "$tc_action"
+			printf 'if printf "%%s\\n" "$@" | grep -qx -- --no-textconv; then ps -o comm= -p "$PPID" >"%s/diff-parent.log"; echo "diff --git a/partial.go b/partial.go"; %s; fi\n' "$gitbin" "$tc_action"
 			sed 1d "$gitbin/git"
 		)
 		printf '%s\n' "$script" >"$gitbin/git"
@@ -360,6 +360,8 @@ while IFS='|' read -r tc_label tc_action tc_reason; do
 		result=$(cd "$outside" && PATH="$ghbin:$gitbin:$PATH" AGENTS_DIR="$AGENTS" XDG_CACHE_HOME="$ghbin/cache" \
 			bash "$SCRIPT" --scope url --scope-value https://github.com/acme/widgets/pull/7 --mode code 2>"$outside/stderr")
 		sess=$(jq -r '.session_dir // empty' <<<"$result")
+		parent=$(sed 's/.*timeout$/timeout/' "$gitbin/diff-parent.log")
+		assert_equals "$parent" "timeout" "$tc_label, served $served: the diff runs under a time limit"
 		if [[ "$served" == "yes" ]]; then
 			assert_json_field "$result" "status" "ok" "$tc_label, forge serves: the review prepares"
 			changeset=$(cat "$sess/changeset.txt" 2>/dev/null || true)
@@ -417,6 +419,16 @@ the forge's diff, one byte over|$((diff_bytes - 1))||skip
 the forge's diff, at the cap|$diff_bytes||ok
 a cap that is not a number|abc|$merge_base|ok
 CASES
+# The default, on a diff the forge serves: it is cut at the cap as it arrives,
+# so it never fills the disk either.
+write_fake_gh "$ghbin"
+head -c 60000000 /dev/zero >"$ghbin/diff"
+aim_gh "$ghbin" "$fixture" ""
+result=$(prepare_url "$outside" "$ghbin" "$gitbin")
+assert_json_field "$result" "message" \
+	"The diff of #7 is larger than REVIEW_COUNCIL_DIFF_MAX_BYTES (52428800 bytes). Nothing was reviewed. Set REVIEW_COUNCIL_DIFF_MAX_BYTES above 52428800 and re-run the review." \
+	"a diff over the 50 MiB default is refused"
+rm -f "$ghbin/diff"
 # Past the pipe's buffer, `head` stops reading and git dies of a broken pipe.
 # That is still the cap, not a failed diff to ask the forge about.
 git -C "$fixture" checkout -q feature
@@ -467,8 +479,8 @@ assert_equals "$asked" "prompt=0 no-fetch=1 parent=timeout" \
 	"the commits are looked for once, with fetches and prompts off and a time limit"
 rm -rf "$fixture" "$ghbin" "$gitbin" "$outside"
 
-echo "Test 14: a stopped review drops every 'diff only' wording the clone script uses"
-# The clone script is replaced by one that answers with each wording in turn,
+echo "Test 14: a stopped review ends with the clone script's next step"
+# The clone script is replaced by one that answers with each message in turn,
 # in a copy of the skill, since the real refusals need a forge to provoke them.
 skill_copy=$(mktemp -d)
 cp -R "$SCRIPT_DIR/../skills/review-council" "$skill_copy/"
@@ -488,12 +500,11 @@ while IFS='|' read -r tc_message tc_tail; do
 		CLONE_MESSAGE="$tc_message" bash "$skill_copy/review-council/scripts/rc-prepare.sh" \
 		--scope url --scope-value https://github.com/acme/widgets/pull/7 --mode code 2>/dev/null)
 	message=$(jq -r '.message // empty' <<<"$result")
-	assert_equals "${message##*was not materialized: }" "$tc_tail" "'$tc_message' is relayed without it"
+	assert_equals "${message##*was not materialized: }" "$tc_tail" "'$tc_message' is relayed as cause, outcome, next step"
 done <<'CASES'
-Clone of acme/widgets failed; reviewing from diff only.|Clone of acme/widgets failed. Nothing was reviewed.
-Too big; reviewing from diff only. Set CAP above 1.|Too big. Set CAP above 1. Nothing was reviewed.
-Unsafe path; refusing it and reviewing from diff only.|Unsafe path; refusing it. Nothing was reviewed.
-glab is not logged in. Reviewing from diff only.|glab is not logged in. Nothing was reviewed.
+Clone of acme/widgets failed; reviewing from diff only. Re-run the review.|Clone of acme/widgets failed. Nothing was reviewed. Re-run the review.
+Too big; reviewing from diff only. Set CAP above 1.|Too big. Nothing was reviewed. Set CAP above 1.
+gave no reason|gave no reason. Nothing was reviewed. Run 'gh pr checkout 7' in a clone of acme/widgets and re-run the review there.
 CASES
 rm -rf "$skill_copy" "$fixture" "$ghbin" "$outside"
 
@@ -528,15 +539,96 @@ result=$(prepare_url "$outside" "$ghbin" "$gitbin")
 assert_json_field "$result" "status" "skip" "a shallow clone and a refused diff stop the review"
 message=$(jq -r '.message // empty' <<<"$result")
 assert_match_count "$message" "1" "a shallow clone: the message names the cache entry to delete" \
-	-F "The cached clone is shallow: delete $(cd "$ghbin" && pwd -P)/cache/review-council/clones/github.com+acme+widgets and re-run the review to clone its history. Nothing was reviewed."
+	-F "as the cached clone is shallow. Nothing was reviewed. Delete $(cd "$ghbin" && pwd -P)/cache/review-council/clones/github.com+acme+widgets and re-run the review to clone its history."
 shallow=$(mktemp -d)
 git clone -q --depth 5 "file://$fixture" "$shallow/w"
 git -C "$shallow/w" remote set-url origin https://github.com/acme/widgets.git
 result=$(prepare_url "$shallow/w" "$ghbin" "$gitbin")
 message=$(jq -r '.message // empty' <<<"$result")
 assert_match_count "$message" "1" "a shallow checkout reviewed in place: the message names the fetch to run" \
-	-F "This checkout is shallow: run 'git fetch --unshallow' and re-run the review. Nothing was reviewed."
+	-F "as this checkout is shallow. Nothing was reviewed. Run 'git fetch --unshallow' and re-run the review."
 rm -rf "$fixture" "$ghbin" "$gitbin" "$outside" "$shallow"
+
+echo "Test 16: a pull request that cannot be read stops the review, with the cause and the next step"
+# Each of these was "No changes to review. Changeset is empty." The fake gh
+# fails `pr view` with gh's own words for each.
+ghbin=$(mktemp -d)
+outside=$(mktemp -d)
+cat >"$ghbin/gh" <<'GH'
+#!/usr/bin/env bash
+echo "$*" >>"${0%/*}/gh.log"
+[[ "$1 $2" == "pr view" ]] || exit 1
+[[ "$FAIL_WITH" != "timeout" ]] || exit 124
+[[ "$FAIL_WITH" != "silence" ]] || exit 7
+printf '%b\n' "$FAIL_WITH" >&2
+exit 1
+GH
+chmod +x "$ghbin/gh"
+login="Run 'gh auth status' to see the login in use, renew it with 'gh auth login --hostname github.com' (or replace the token variable it names), then re-run the review."
+check="Check the number and the repository. If it is private, the login that 'gh auth status' shows must have access to it."
+network="Check your network connection, then re-run the review."
+# <what gh prints>|<cause>|<next step>
+while IFS='|' read -r tc_print tc_cause tc_next; do
+	: >"$ghbin/gh.log"
+	result=$(cd "$outside" && FAIL_WITH="$tc_print" PATH="$ghbin:$PATH" AGENTS_DIR="$AGENTS" XDG_CACHE_HOME="$ghbin/cache" \
+		bash "$SCRIPT" --scope url --scope-value https://github.com/acme/widgets/pull/7 --mode code 2>/dev/null)
+	assert_json_field "$result" "status" "skip" "$tc_cause: the review stops"
+	assert_json_field "$result" "message" "Could not read pull request #7 of acme/widgets: ${tc_cause}. Nothing was reviewed. ${tc_next}" \
+		"$tc_cause: the message gives the cause and the next step"
+	calls=$(wc -l <"$ghbin/gh.log" | tr -d ' ')
+	assert_equals "$calls" "1" "$tc_cause: nothing else is tried"
+done <<CASES
+GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)|GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)|$check
+GraphQL: Could not resolve to a Repository with the name 'acme/widgets'. (repository)|GraphQL: Could not resolve to a Repository with the name 'acme/widgets'. (repository)|$check
+HTTP 401: Bad credentials (https://api.github.com/graphql)\\nTry authenticating with:  gh auth login|HTTP 401: Bad credentials (https://api.github.com/graphql)|$login
+To get started with GitHub CLI, please run:  gh auth login|To get started with GitHub CLI, please run:  gh auth login|$login
+Post "https://api.github.com/graphql": dial tcp 127.0.0.1:9: connect: connection refused|Post "https://api.github.com/graphql": dial tcp 127.0.0.1:9: connect: connection refused|$network
+HTTP 403: API rate limit exceeded for user ID 1.|HTTP 403: API rate limit exceeded for user ID 1|Wait a few minutes for the rate limit to reset, then re-run the review.
+timeout|timed out after 30 seconds|$network
+silence|gh pr view exited 7|Run 'gh pr view 7 -R acme/widgets' to see the problem in full, then re-run the review.
+CASES
+# No gh at all: a PATH holding everything else.
+nogh=$(mktemp -d)
+IFS=: read -ra path_dirs <<<"$PATH"
+for ((k = ${#path_dirs[@]} - 1; k >= 0; k--)); do
+	for tool in "${path_dirs[$k]}"/*; do
+		[[ "${tool##*/}" == "gh" || ! -x "$tool" ]] || ln -sf "$tool" "$nogh/${tool##*/}"
+	done
+done
+result=$(cd "$outside" && PATH="$nogh" AGENTS_DIR="$AGENTS" XDG_CACHE_HOME="$ghbin/cache" \
+	bash "$SCRIPT" --scope url --scope-value https://github.com/acme/widgets/pull/7 --mode code 2>/dev/null)
+assert_json_field "$result" "message" \
+	"Reading pull request #7 of acme/widgets needs gh, which is not installed. Nothing was reviewed. Install it from https://cli.github.com, run 'gh auth login', then re-run the review." \
+	"no gh: the message says to install it"
+rm -rf "$ghbin" "$outside" "$nogh"
+
+echo "Test 17: a local review lists a moved submodule whatever its settings"
+work=$(mktemp -d)
+(
+	cd "$work"
+	git_init_sandbox
+	git checkout -q -b main
+	printf '[submodule "sub"]\n\tpath = sub\n\turl = https://example.com/sub.git\n\tignore = all\n' >.gitmodules
+	git add .gitmodules
+	git update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,sub"
+	git commit -qm base
+	git checkout -q -b feature
+	git update-index --cacheinfo "160000,2222222222222222222222222222222222222222,sub"
+	git commit -qm move
+	git config diff.ignoreSubmodules all
+)
+for scope in "" "--scope range --scope-value main..feature"; do
+	# shellcheck disable=SC2086 # scope is a list of words, or none.
+	result=$(cd "$work" && AGENTS_DIR="$AGENTS" bash "$SCRIPT" $scope --mode code 2>/dev/null)
+	sess=$(jq -r '.session_dir // empty' <<<"$result")
+	assert_json_field "$result" "status" "ok" "${scope:-changed}: a submodule-only change is reviewed"
+	changeset=$(cat "$sess/changeset.txt" 2>/dev/null || true)
+	assert_equals "$changeset" "sub" "${scope:-changed}: the changeset names the submodule"
+	patch=$(cat "$sess/diff.patch" 2>/dev/null || true)
+	assert_match_count "$patch" "1" "${scope:-changed}: the diff shows the move" -xF "+Subproject commit 2222222222222222222222222222222222222222"
+	rm -rf ${sess:+"$sess"}
+done
+rm -rf "$work"
 
 echo "Test 6: each adapter reports a refused diff by status and reason"
 bindir=$(mktemp -d)
@@ -556,6 +648,7 @@ for case_spec in "github|$REFUSAL" "gitlab|ERROR: 500 Internal Server Error"; do
 	# The adapter's status is the subshell's last line: command substitution
 	# runs without errexit, so a non-zero return does not end it.
 	diff_status=$(
+		# shellcheck disable=SC2030,SC2031 # PATH changes for this call alone.
 		PATH="$bindir:$PATH"
 		# shellcheck source=module/skills/review-council/scripts/rc-lib.sh
 		source "$RC_SCRIPTS/rc-lib.sh"
@@ -572,6 +665,26 @@ for case_spec in "github|$REFUSAL" "gitlab|ERROR: 500 Internal Server Error"; do
 	assert_equals "$diff_status" "1" "$forge — a refused diff returns non-zero"
 	assert_equals "$diff_left" "" "$forge — a refused diff leaves the out file empty"
 	assert_equals "$diff_reason" "${case_spec#*|}" "$forge — the forge's reason is printed on one line"
+	# A diff past <max_bytes> stops one byte over, and is not a refusal.
+	cat >"$bindir/$([[ "$forge" == github ]] && echo gh || echo glab)" <<'BIG'
+#!/usr/bin/env bash
+head -c 500000 /dev/zero
+BIG
+	cut_status=$(
+		# shellcheck disable=SC2030,SC2031 # PATH changes for this call alone.
+		PATH="$bindir:$PATH"
+		# shellcheck source=module/skills/review-council/scripts/rc-lib.sh
+		source "$RC_SCRIPTS/rc-lib.sh"
+		rc_require_timeout
+		# shellcheck source=/dev/null
+		source "$FORGE_DIR/${forge}.sh"
+		# shellcheck disable=SC2034 # read by gitlab.sh's rc_forge_fetch_diff
+		forge_host=gitlab.com
+		rc_forge_fetch_diff 7 acme widgets "$diff_out" 100 >/dev/null
+		echo "$?"
+	)
+	cut_bytes=$(wc -c <"$diff_out" | tr -d ' ')
+	assert_equals "$cut_status $cut_bytes" "0 101" "$forge — an oversized diff is cut one byte past the cap"
 	rm -f "$diff_out" "${diff_out}.reason"
 done
 rm -rf "$bindir"

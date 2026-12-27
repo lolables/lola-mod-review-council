@@ -282,7 +282,7 @@ elif [[ -n "${base_override:-}" ]]; then
 	if git rev-parse --verify "$base_override" >/dev/null 2>&1; then
 		base_branch="$base_override"
 	else
-		json_output "skip" "Specified base branch '$base_override' does not exist."
+		json_output "skip" "Specified base branch '$base_override' does not exist. 'git branch -a' lists the ones that do; fetch it, or name another with --base."
 		exit 0
 	fi
 elif git rev-parse --verify main >/dev/null 2>&1; then
@@ -292,7 +292,20 @@ elif git rev-parse --verify master >/dev/null 2>&1; then
 elif [[ "$input_type" == "ref_range" ]]; then
 	: # a range names both of its own ends; nothing is diffed against a base
 else
-	json_output "skip" "Cannot determine base branch (main and master both not found)."
+	json_output "skip" "Cannot determine base branch (main and master both not found). Name the branch to compare against with --base <branch>."
+	exit 0
+fi
+
+# The committed changes are `base...HEAD`, which needs a commit both share. A
+# shallow clone, as CI makes, often lacks it. Git then fails, and the failure
+# read as "no changes", or left only the uncommitted ones under review.
+if [[ -n "$base_branch" ]] && [[ "$input_type" == "auto" || "$input_type" == "dir_scope" ]] &&
+	! git merge-base "$base_branch" HEAD >/dev/null 2>&1; then
+	if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+		json_output "skip" "Cannot compare HEAD with ${base_branch}: this clone is shallow and does not hold the commit they share. Nothing was reviewed. Run 'git fetch --unshallow' (in CI, check out with full history) and re-run the review."
+	else
+		json_output "skip" "Cannot compare HEAD with ${base_branch}: they share no history. Nothing was reviewed. Name the branch this work started from with --base <branch>, or review files whole with --scope all."
+	fi
 	exit 0
 fi
 

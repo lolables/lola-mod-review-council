@@ -21,7 +21,7 @@ Both must exist or the adapter is not usable:
 | Function                                        | Sets / does                                                                  |
 |-------------------------------------------------|------------------------------------------------------------------------------|
 | `rc_forge_fetch_pr <pr> <owner> <repo>`         | `pr_title`, `pr_body`, `pr_base`, `pr_head`, `pr_head_sha`, `pr_url`, `pr_state`, `pr_status_checks`, `pr_created_at` |
-| `rc_forge_fetch_diff <pr> <owner> <repo> <out>` | Writes the PR diff to `<out>`; see "Where the PR diff comes from" below      |
+| `rc_forge_fetch_diff <pr> <owner> <repo> <out> [<max>]` | Writes the PR diff to `<out>`, stopping one byte past `<max>`; see "Where the PR diff comes from" below |
 
 `pr_head_sha` is the head commit the forge reports (GitHub `headRefOid`,
 GitLab `.sha`), kept only when it is a full 40-hex commit id and emptied
@@ -277,6 +277,17 @@ a comment's file `.path` — otherwise the next forge has to impersonate GitHub'
 REST vocabulary to reuse the renderer, which is the coupling this seam exists to
 prevent.
 
+### Messages
+
+Every refusal says what failed and what to do next. In `rc-clone-target.sh` all
+go through `skip "<cause>" "<next step>"`, which fails without the second part.
+`rc_why_failed` (`rc-lib.sh`) turns a status and stderr into the cause, and
+`rc_next_step` turns a cause into the advice, for logins, networks, rate limits,
+missing PRs and full disks. Use both in a new adapter, and set `RC_FORGE_CLI`,
+`RC_FORGE_CLI_URL` and `RC_FORGE_PR_CMD`, which preparation's advice is built
+from. Never quote text a PR
+author controls, such as a file name: the message is relayed as this tool's own.
+
 ### Degradation
 
 Every function returns empty output, or an empty array, on failure — never a
@@ -284,6 +295,9 @@ non-zero exit, with two exceptions:
 
 - `rc_forge_fetch_diff` returns non-zero and prints a one-line reason, because
   an empty diff means a PR with no changes.
+- `rc_forge_fetch_pr` returns 0 but sets `pr_fetch_error` to a one-line reason.
+  Preparation then returns `skip` at once: without the PR there is nothing to
+  review, and going on would report "no changes".
 - `rc_forge_fetch_links` returns non-zero to say the list is incomplete.
 
 A forge that is down, rate-limiting or refusing auth costs the review its
@@ -667,9 +681,9 @@ First, on github.com with `gh` on PATH, the repository's size is asked:
 prompts off). The host is named because `GH_HOST` can move gh's default. Over
 `REVIEW_COUNCIL_CLONE_MAX_BYTES` (default 2 GiB, a plain integer or the
 default) the script emits `skip` before any clone, fetch or checkout, and a
-cached entry is not reused either: the run's worktree would check out every
-file at the head. A blobless clone has no other bound. It still downloads
-every commit and tree, and the checkout every head file. An unknown size (a
+cached entry is not reused either. Nothing else bounds the history: a blobless
+clone still downloads every commit and tree. (The head's files have a cap of
+their own, below.) An unknown size (a
 failed call, or an answer that is not 1-15 digits) is not refused, so a lost
 API call does not cost the review its clone. Another host is never asked, as
 only github.com is cloned with `gh`.
@@ -683,7 +697,9 @@ directories included, which bounds the number of files too. Over
 `REVIEW_COUNCIL_CHECKOUT_MAX_BYTES` (default 2 GiB) the script emits `skip`.
 
 - **Long lists.** GitHub truncates past roughly 60,000 entries or 7 MB; the
-  script then walks directory by directory, up to 100 requests or 120s.
+  script then walks directory by directory, up to 100 requests or 120s. Past
+  that it refuses, and says to check the PR out: a checkout of the head is
+  reviewed in place, before any of this.
 - **Unknown is refused**, unlike the repository size. The author shapes this
   tree, and could otherwise pass the cap by making it hard to measure.
 - **No `--head-sha`.** The head is measured after the fetch instead, before the

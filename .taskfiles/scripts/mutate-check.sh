@@ -2346,6 +2346,71 @@ check_mutation "RC-359 existing reviews reach the reviewers again" \
 	's/^for pair in "Linked Issues:linked-issues\.txt" /for pair in "Linked Issues:linked-issues.txt" "Linked Issues:prior-reviews.txt" /' \
 	test-rc-assemble-prompts.sh
 
+# --- RC-343..352: large pull requests, and failures that read as "no changes" --
+# An adapter that hid a refused diff made a 353-file pull request "empty".
+check_mutation "RC-343 a refused diff is not an empty one" \
+	lib/forge/github.sh \
+	's/^\([[:space:]]*\)rc_why_failed "gh pr diff" .*$/\1return 0/' \
+	test-rc-prepare-pr-diff.sh
+
+# So did a pull request that could not be read at all.
+check_mutation "RC-344 an unreadable pull request stops the review" \
+	lib/prepare-target.sh \
+	's/^\([[:space:]]*\)if \[\[ -z "\$pr_title" \]\]; then$/\1if false; then/' \
+	test-rc-prepare-pr-diff.sh
+
+# Git reads .gitattributes from its work tree and its current directory, which
+# for a pull request are the author's: `-diff` blanked a file with status 0.
+check_mutation "RC-345 the pull request's attributes do not shape its diff" \
+	lib/prepare-target.sh \
+	's/git -C "\$pr_diff_empty" --git-dir="\$pr_diff_git_dir" --work-tree="\$pr_diff_empty"/git -C "$review_root"/' \
+	test-rc-prepare-pr-diff.sh
+
+check_mutation "RC-346 a moved submodule is never hidden" \
+	lib/prepare-target.sh \
+	's/--submodule=short --ignore-submodules=untracked)/)/' \
+	test-rc-prepare-pr-diff.sh
+
+# In a partial clone, asking about a missing commit downloads its history.
+check_mutation "RC-347 looking for the head never fetches it" \
+	lib/prepare-target.sh \
+	's/ GIT_NO_LAZY_FETCH=1 / /' \
+	test-rc-prepare-pr-diff.sh
+
+check_mutation "RC-348 an oversized diff is refused" \
+	lib/prepare-target.sh \
+	's/^\([[:space:]]*\)if ((\$(wc -c <"\$pr_diff_cache") > pr_diff_max)); then$/\1if false; then/' \
+	test-rc-prepare-pr-diff.sh
+
+check_mutation "RC-349 an oversized repository is not cloned" \
+	rc-clone-target.sh \
+	's/ && ((10#\$repo_kb \* 1024 > max_clone)); then$/ \&\& false; then/' \
+	test-rc-clone-target.sh
+
+check_mutation "RC-350 a head that does not fit is not checked out" \
+	rc-clone-target.sh \
+	's/^\([[:space:]]*\)if ((total + bytes > max)); then$/\1if false; then/' \
+	test-rc-clone-target.sh
+
+# The author's own attributes could grow a file past the size measured.
+check_mutation "RC-351 files are checked out as committed" \
+	rc-clone-target.sh \
+	's/\* -text -ident -filter !working-tree-encoding/# none/' \
+	test-rc-clone-target.sh
+
+# A clone that timed out was repeated, unchanged, for as long again.
+check_mutation "RC-352 a timed-out clone is not repeated" \
+	rc-clone-target.sh \
+	's/ && "\$clone_status" -ne 124 \]\]; then$/ ]]; then/' \
+	test-rc-clone-target.sh
+
+# A shallow clone lacks the commit shared with the base, so git could not say
+# what the branch changed, and that was reported as "no changes".
+check_mutation "RC-353 a base that cannot be compared stops the review" \
+	lib/prepare-repo.sh \
+	's/^\([[:space:]]*\)! git merge-base "\$base_branch" HEAD .*$/\1false; then/' \
+	test-rc-prepare-git-edges.sh
+
 total=$((caught + missed + broken + applied))
 echo ""
 echo "========================================"

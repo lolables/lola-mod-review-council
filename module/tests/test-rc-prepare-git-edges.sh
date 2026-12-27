@@ -351,6 +351,39 @@ assert_json_field "$result" "status" "skip" "status is skip"
 assert_message_matches "$result" 'symlink check could not run' "the message names the check"
 rm -rf "$work" "$skill"
 
+echo "Test: a branch that cannot be compared with its base is not reported as unchanged"
+# `base...HEAD` needs a commit both hold. A shallow clone, as CI makes, often
+# lacks it: two commits on a branch were "No changes to review", and with an
+# uncommitted edit only that edit was reviewed.
+edge=$(mktemp -d)
+(
+	mkdir "$edge/origin" && cd "$edge/origin"
+	git_init_sandbox
+	git checkout -q -b main
+	echo a >a.go && git add . && git commit -qm base
+	git checkout -q -b feature
+	echo b >b.go && git add . && git commit -qm one
+	git commit -q --allow-empty -m two
+	git checkout -q main
+	echo c >c.go && git add . && git commit -qm "main moves on"
+	git clone -q --depth 1 --no-single-branch -b feature "file://$edge/origin" "$edge/shallow" 2>/dev/null
+	git -C "$edge/shallow" branch -q main origin/main
+	git checkout -q --orphan unrelated && git commit -qm unrelated
+)
+for dirty in no yes; do
+	[[ "$dirty" == "no" ]] || echo edit >>"$edge/shallow/b.go"
+	result=$(cd "$edge/shallow" && AGENTS_DIR="$SCRIPT_DIR/../agents" XDG_CACHE_HOME="$edge/cache" bash "$SCRIPT" --mode code 2>/dev/null)
+	assert_json_field "$result" "status" "skip" "a shallow clone (uncommitted edit: $dirty): the review stops"
+	assert_json_field "$result" "message" \
+		"Cannot compare HEAD with main: this clone is shallow and does not hold the commit they share. Nothing was reviewed. Run 'git fetch --unshallow' (in CI, check out with full history) and re-run the review." \
+		"a shallow clone (uncommitted edit: $dirty): the message says how to fix it"
+done
+result=$(cd "$edge/origin" && AGENTS_DIR="$SCRIPT_DIR/../agents" XDG_CACHE_HOME="$edge/cache" bash "$SCRIPT" --mode code 2>/dev/null)
+assert_json_field "$result" "message" \
+	"Cannot compare HEAD with main: they share no history. Nothing was reviewed. Name the branch this work started from with --base <branch>, or review files whole with --scope all." \
+	"an unrelated history: the message says what to compare with"
+rm -rf "$edge"
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

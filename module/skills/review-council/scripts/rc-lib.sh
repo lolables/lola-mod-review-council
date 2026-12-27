@@ -524,6 +524,53 @@ rc_git_network_env() { # forge host
 	fi
 }
 
+# <command> <status> <seconds> <stderr> — one line saying why <command>, run
+# under `rc_timeout <seconds>`, failed: the time limit, else the error it
+# printed, else its status. `fatal:` and `error:` lines are preferred, since git
+# prints progress before them.
+rc_why_failed() {
+	local line
+	if [[ "$2" -eq 124 ]]; then
+		line="timed out after $3 seconds"
+	else
+		line=$(grep -m1 -iE '^(fatal|error|http)' <<<"$4") || line=$(grep -m1 . <<<"$4") || line="$1 exited $2"
+	fi
+	rc_single_line "${line%.}"
+}
+
+# <forge> <host> <reason> <otherwise> — what the user should do about <reason>,
+# the text a forge CLI or git failed with. <otherwise> is the answer when the
+# reason is not one of the common ones.
+rc_next_step() {
+	local cli="gh" reason="${3,,}"
+	[[ "$1" != "gitlab" ]] || cli="glab"
+	# HTTP codes only where they are named as such: the text also holds pull
+	# request numbers and repository names, and #401 is not a login problem.
+	case "$reason" in
+	*"could not resolve to"*)
+		echo "Check the number and the repository. If it is private, the login that '${cli} auth status' shows must have access to it."
+		;;
+	*"rate limit"*)
+		echo "Wait a few minutes for the rate limit to reset, then re-run the review."
+		;;
+	*"no space left"*)
+		echo "Free some disk space, then re-run the review."
+		;;
+	*"timed out"* | *"could not resolve host"* | *"no such host"* | *"dial tcp"* | *"connection "* | *"error connecting"*)
+		echo "Check your network connection, then re-run the review."
+		;;
+	*"http 401"* | *"401 unauthorized"* | *"auth login"* | *"authentication"* | *"could not read username"* | *"bad credentials"*)
+		echo "Run '${cli} auth status' to see the login in use, renew it with '${cli} auth login --hostname ${2:-github.com}' (or replace the token variable it names), then re-run the review."
+		;;
+	*"http 404"* | *"not found"* | *"http 403"* | *"403 forbidden"*)
+		echo "Check the number and the repository. If it is private, the login that '${cli} auth status' shows must have access to it."
+		;;
+	*)
+		echo "$4"
+		;;
+	esac
+}
+
 # <name> <default> — the integer in environment variable <name>, else <default>.
 # Base 10 is forced: a leading zero would otherwise read as octal.
 cap_from_env() {

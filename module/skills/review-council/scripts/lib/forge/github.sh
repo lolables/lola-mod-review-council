@@ -13,10 +13,13 @@
 #       Sets pr_title, pr_body, pr_base, pr_head, pr_head_sha, pr_url, pr_state,
 #       pr_status_checks and pr_created_at. Leaves them untouched when the PR
 #       cannot be read, so the caller's "did we get a title" test still decides
-#       whether metadata was obtained.
+#       whether metadata was obtained, and sets pr_fetch_error to the reason, as
+#       one line. The caller stops there: without the PR there is nothing to
+#       review, and an empty result would say there was nothing to find.
 #
-#   rc_forge_fetch_diff <pr> <owner> <repo> <out_file>
-#       Writes the PR diff to out_file. A failure leaves the file empty, returns
+#   rc_forge_fetch_diff <pr> <owner> <repo> <out_file> [<max_bytes>]
+#       Writes the PR diff to out_file, and stops one byte past max_bytes: the
+#       caller sees the file is over and refuses it. A failure leaves the file empty, returns
 #       non-zero and prints the forge's reason as one line, so the caller can
 #       tell a refused diff from an empty one. prepare-target.sh asks only when
 #       git could not produce the diff, and stops the review naming the reason.
@@ -82,6 +85,12 @@ RC_FORGE_GH_VISIBLE_AT_JQ='
     [(.created_at // ""), ($submitted[(.pull_request_review_id | tostring)] // "")] | max;
 '
 
+# How messages name this forge's CLI: preparation tells the user what to install
+# or run without knowing which forge it is.
+RC_FORGE_CLI="gh"
+RC_FORGE_CLI_URL="https://cli.github.com"
+RC_FORGE_PR_CMD="gh pr"
+
 # The base branch's tip as rc_forge_fetch_pr read it, kept for
 # rc_forge_fetch_merge_base. Adapter-private, and global so it survives being
 # sourced from inside a function, as RC_FORGE_GL_GATE does in gitlab.sh.
@@ -89,14 +98,20 @@ declare -g RC_FORGE_GH_BASE_OID=""
 
 rc_forge_fetch_pr() {
 	local pr_number="$1" owner="$2" repo="$3"
-	local repo_flag pr_json
+	local repo_flag pr_json err_file status=0
 	repo_flag=$(build_repo_flag "$owner" "$repo")
 	RC_FORGE_GH_BASE_OID=""
+	err_file=$(mktemp) || {
+		pr_fetch_error="no temporary file could be created: no space left, or TMPDIR is not writable"
+		return 0
+	}
 
 	# shellcheck disable=SC2086 # repo_flag is a two-token flag or empty.
 	pr_json=$(rc_timeout 30 gh pr view "$pr_number" $repo_flag \
 		--json number,title,body,baseRefName,baseRefOid,headRefName,headRefOid,url,state,createdAt,statusCheckRollup \
-		2>/dev/null || echo "")
+		2>"$err_file") || status=$?
+	[[ "$status" -eq 0 ]] || pr_fetch_error=$(rc_why_failed "gh pr view" "$status" 30 "$(<"$err_file")")
+	rm -f "$err_file"
 
 	[[ -n "$pr_json" ]] || return 0
 
@@ -119,17 +134,17 @@ rc_forge_fetch_pr() {
 
 rc_forge_fetch_diff() {
 	local pr_number="$1" owner="$2" repo="$3" out_file="$4"
-	local repo_flag err reason status=0
+	local repo_flag err max="${5:-52428800}" status=0
 	repo_flag=$(build_repo_flag "$owner" "$repo")
 
 	# GitHub refuses the diff of a pull request changing more than 300 files
 	# (HTTP 406).
 	# shellcheck disable=SC2086 # repo_flag is a two-token flag or empty.
-	err=$(rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>&1 >"$out_file") || status=$?
-	[[ "$status" -ne 0 ]] || return 0
+	err=$({ rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>&3 | head -c "$((max + 1))" >"$out_file"; } 3>&1) || status=$?
+	# Cut short by `head`, gh fails on the closed pipe. That is the size.
+	[[ "$status" -ne 0 ]] && (($(wc -c <"$out_file") <= max)) || return 0
 	: >"$out_file"
-	reason=$(grep -m1 . <<<"$err") || reason="gh pr diff exited ${status}"
-	rc_single_line "$reason"
+	rc_why_failed "gh pr diff" "$status" 30 "$err"
 	return 1
 }
 

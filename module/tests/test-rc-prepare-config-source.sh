@@ -201,11 +201,10 @@ work=$(mktemp -d)
 	echo x >a.go
 	git add a.go AGENTS.md && git commit -qm one
 	git checkout -q --orphan unrelated && git rm -qrf . && echo y >b.go && git add b.go && git commit -qm two
-	# An uncommitted edit keeps the changeset non-empty: `main...HEAD` has no
-	# merge-base here, and an empty changeset would end the run before tracking.md.
-	echo z >>b.go
+	# --scope all: a review of the changes stops here, having no commit to
+	# compare with (test-rc-prepare-git-edges.sh).
 )
-result=$(prepare_in "$work" --scope changed --mode code)
+result=$(prepare_in "$work" --scope all --mode code)
 sess=$(session_of "$result")
 assert_track "$sess" "Max comments" "3" "an unrelated history falls back to the built-in default"
 assert_track "$sess" "Config source" "none (merge-base of main and HEAD did not resolve)" \
@@ -597,7 +596,7 @@ work=$(mktemp -d)
 	git add b.go AGENTS.md && git commit -qm two
 	echo "- Max comments: 8" >>AGENTS.md
 )
-result=$(cd "$work" && AGENTS_DIR="$AGENTS" bash "$SCRIPT" --scope changed --mode code 2>"$work.err")
+result=$(cd "$work" && AGENTS_DIR="$AGENTS" bash "$SCRIPT" --scope all --mode code 2>"$work.err")
 sess=$(session_of "$result")
 assert_track "$sess" "Config changed by changeset" "AGENTS.md" \
 	"a block that no source vouches for counts as carried by the change"

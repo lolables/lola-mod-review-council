@@ -1,0 +1,45 @@
+module/skills/review-council/references/forge-adapters.md
+  s_2d9d8d44e54feb::t_e01a3e16c29074 45-46
+  s_2d9d8d44e54feb::t_eddfa0168cc9d4 49
+  s_2d9d8d44e54feb::t_180dcdcc761f99 24,32-44,47-48,243-247
+module/skills/review-council/scripts/lib/prepare-changes.sh
+  s_2d9d8d44e54feb::t_6e6faff0fa1921 33-34
+module/tests/test-rc-prepare-config-source.sh
+  s_2d9d8d44e54feb::t_c99a6927106c60 871-877
+module/tests/test-rc-prepare-pr-diff.sh
+  s_2d9d8d44e54feb::t_bb26292682d417 113-114,116-118,134-135,141-142,176-177
+  s_2d9d8d44e54feb::t_29dcfbfeca34cb 119,246-252,259,261-269
+  s_2d9d8d44e54feb::t_18eabfbf8fd3ab 235
+  s_2d9d8d44e54feb::t_9f2556880a4752 2-4,6-14,36,99,120-122,125,146,164,180-182,192,197-234
+  s_2d9d8d44e54feb::t_4208047bff1038 1,5,15-35,37-98,100-112,115,123-124,126-133,136-140,143-145,147-163,165-175,178-179,183-191,193-196,236-245,253-258,260,270-275
+module/skills/review-council/scripts/lib/forge/gitlab.sh
+  s_2d9d8d44e54feb::t_e581321ba4a3c4 141-144,150-157,160
+  s_2d9d8d44e54feb::t_36a08d92d29c41 147,158-159
+module/skills/review-council/scripts/lib/forge/github.sh
+  s_2d9d8d44e54feb::t_d38265513e8c49 19-20
+  s_2d9d8d44e54feb::t_44b8165d23659f 28-31,125,128-130,133
+  s_2d9d8d44e54feb::t_eb6d023cae8963 21-22
+  s_2d9d8d44e54feb::t_77e8655b161b7b 126
+  s_2d9d8d44e54feb::t_36a08d92d29c41 122,131-132
+module/tests/test-rc-forge-adapters.sh
+  s_2d9d8d44e54feb::t_e7c552c3df04a2 762-765,767-769
+module/skills/review-council/scripts/lib/prepare-target.sh
+  s_2d9d8d44e54feb::t_e268e659a37e63 135-136,150-153,163-176,178,180,191,194-210
+  s_2d9d8d44e54feb::t_6e6faff0fa1921 139-145,161-162,177,179,181-190,192-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2a782d5c24159b9002973a9fd5aff06660e4f52",
+  "prompts": {},
+  "sessions": {
+    "s_2d9d8d44e54feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb7ac7cf-29a7-440b-a3a8-60cf2f545356",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

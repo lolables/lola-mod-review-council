@@ -1039,12 +1039,12 @@ absolute path|absolute|Merge request 7 lists an unsafe changed path; refusing it
 path holding a newline|newline|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
 path with an empty segment|empty-segment|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
 path that is not a string|not-string|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
-blob fetch fails|fetch-fails|Fetching changed file hidden.txt of merge request 7 failed; reviewing from diff only.
-path under a regular file|under-a-file|Changed file sub/nested.txt/x of merge request 7 collides with the archive's tree; reviewing from diff only.
-path that is a directory|over-a-dir|Changed file sub of merge request 7 collides with the archive's tree; reviewing from diff only.
-more changed files than the cap|over-cap|Merge request 7 changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (1) files; reviewing from diff only.
-two changed files past the unpacked cap together|over-budget-sum|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only.
-changed files past the unpacked cap|over-budget|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only.
+blob fetch fails|fetch-fails|Fetching a changed file of merge request 7 failed; reviewing from diff only.
+path under a regular file|under-a-file|A changed file of merge request 7 collides with the archive's tree; reviewing from diff only.
+path that is a directory|over-a-dir|A changed file of merge request 7 collides with the archive's tree; reviewing from diff only.
+more changed files than the cap|over-cap|Merge request 7 changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (1) files; reviewing from diff only. Set REVIEW_COUNCIL_MAX_CHANGED_FILES to 2 or more and re-run the review to read it from a clone.
+two changed files past the unpacked cap together|over-budget-sum|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES above 10 and re-run the review to read it from a clone.
+changed files past the unpacked cap|over-budget|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES above 10 and re-run the review to read it from a clone.
 CHANGEDCASES
 
 # A changed file that fits what is left of the unpacked cap is fetched.
@@ -1072,11 +1072,11 @@ while IFS='|' read -r label tc_var tc_value want want_msg; do
 	fi
 	gl_cleanup
 done <<'CAPCASES'
-compressed size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_BYTES|10|skip|The archive of merge request 7 is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (10 bytes); reviewing from diff only.
-unpacked size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|6|skip|The archive of merge request 7 unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (6 bytes); reviewing from diff only.
+compressed size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_BYTES|10|skip|The archive of merge request 7 is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (10 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_BYTES above 10 and re-run the review to read it from a clone.
+unpacked size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|6|skip|The archive of merge request 7 unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (6 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES above 6 and re-run the review to read it from a clone.
 unpacked size at the cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|7|ok|
 leading zero is decimal|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|08|ok|
-entry count over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES|3|skip|The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (3) entries; reviewing from diff only.
+entry count over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES|3|skip|The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (3) entries; reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES above 3 and re-run the review to read it from a clone.
 entry count at the cap|REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES|4|ok|
 non-integer cap|REVIEW_COUNCIL_ARCHIVE_MAX_BYTES|abc|ok|
 negative cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|-1|ok|
@@ -1097,7 +1097,7 @@ done
 tar -czf "$bin/archive.tgz" -C "$src" "$top"
 result=$(gl_run REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES=100)
 assert_json_field "$result" "message" \
-	"The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (100) entries; reviewing from diff only." \
+	"The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (100) entries; reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES above 100 and re-run the review to read it from a clone." \
 	"600 entries against a cap of 100 are refused"
 mkdir -p "$src/w"
 mv "$src/$top" "$src/w/$top"
@@ -1538,8 +1538,9 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" GIT_TERMINAL_PROMPT=1 GCM_INT
 	GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false bash "$SCRIPT" \
 	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
 assert_json_field "$result" "status" "ok" "status is ok"
-# gh, the blobless clone, the shallow clone and the fetch.
-want_calls=4
+# gh's size call, gh's clone, the blobless clone, the shallow clone and the
+# fetch.
+want_calls=5
 calls=$(wc -l <"$bin/env.log" | tr -d ' ')
 assert_equals "$calls" "$want_calls" "every network call was recorded"
 stray=$(grep -cvxF "$want_env" "$bin/env.log" || true)
@@ -1894,6 +1895,85 @@ assert_equals "$([[ -e "$clone/.git/worktrees/${root7##*/}" ]] && echo present)"
 listed=$(git -C "$clone" worktree list --porcelain | awk -v w="worktree $root7" '$0 == w' | wc -l | tr -d ' ')
 assert_equals "$listed" "0" "git no longer lists it"
 rm -rf "$cache" "$fixture" "$gbin" "$canary"
+
+# Test 29: a GitHub repository larger than the clone cap is not cloned
+# GitLab's archive caps bound what a merge request may write to disk; a GitHub
+# clone had only count caps. A blobless clone still downloads every commit and
+# tree, and the run's worktree every file at the head, so a large repository
+# could fill the disk. GitHub reports a repository's size (KB) before anything
+# is downloaded. Unknown (the call failed, or answered something that is not a
+# size) is not refused: a lost API call would otherwise cost every review its
+# clone, and the count caps still hold.
+make_size_gh() { # dir answer — `gh api --hostname github.com repos/acme/widgets --jq .size` prints <answer>, "" fails
+	cat >"$1/gh" <<GHSIZE
+#!/usr/bin/env bash
+echo "gh \$*" >>"$1/gh.log"
+if [[ "\$*" == "api --hostname github.com repos/acme/widgets --jq .size" && -n "$2" ]]; then
+	echo "$2"
+	exit 0
+fi
+exit 1
+GHSIZE
+	chmod +x "$1/gh"
+}
+echo "Test 29: GitHub clone size cap"
+while IFS='|' read -r tc_label tc_answer tc_cap tc_status tc_message; do
+	[[ -n "$tc_label" ]] || continue
+	bin=$(mktemp -d)
+	make_mockbin "$bin" ok "$other_sha"
+	make_size_gh "$bin" "$tc_answer"
+	cache=$(mktemp -d)
+	tc_env=()
+	[[ -z "$tc_cap" ]] || tc_env=("REVIEW_COUNCIL_CLONE_MAX_BYTES=$tc_cap")
+	result=$(env ${tc_env[@]+"${tc_env[@]}"} PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+		--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+	assert_json_field "$result" "status" "$tc_status" "$tc_label: status is $tc_status"
+	cloned=$(grep -c ' clone ' "$bin/git.log" 2>/dev/null || true)
+	if [[ "$tc_status" == "skip" ]]; then
+		assert_json_field "$result" "message" "$tc_message" "$tc_label: the message names the cap"
+		assert_json_field "$result" "review_root" "." "$tc_label: review_root is ."
+		assert_equals "$cloned" "0" "$tc_label: nothing is cloned"
+	else
+		assert_equals "$((cloned > 0))" "1" "$tc_label: the repository is cloned"
+	fi
+	rm -rf "$bin" "$cache"
+done <<'CASES'
+over the cap|2048|1048576|skip|acme/widgets is 2097152 bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (1048576 bytes); reviewing from diff only. Set REVIEW_COUNCIL_CLONE_MAX_BYTES to 2097152 or more and re-run the review to read it from a clone.
+at the cap|1024|1048576|ok|
+under the default cap|20700||ok|
+over the default cap|2097153||skip|acme/widgets is 2147484672 bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (2147483648 bytes); reviewing from diff only. Set REVIEW_COUNCIL_CLONE_MAX_BYTES to 2147484672 or more and re-run the review to read it from a clone.
+size call fails|||ok|
+size is not a number|null||ok|
+size too long to be one|1234567890123456789||ok|
+non-integer cap ignored|2048|abc|ok|
+CASES
+
+# A cached clone is no exemption: the run's worktree still checks out every
+# file at the head, so the cap is asked before the cache entry is reused.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_size_gh "$bin" 2048
+cache=$(mktemp -d)
+mkdir -p "$cache/review-council/clones/github.com+acme+widgets/.git"
+result=$(REVIEW_COUNCIL_CLONE_MAX_BYTES=1048576 PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+assert_json_field "$result" "status" "skip" "a cached clone over the cap: status is skip"
+assert_match_count "$(cat "$bin/git.log" 2>/dev/null || true)" "0" "a cached clone over the cap: no worktree is added" -F "worktree add"
+rm -rf "$bin" "$cache"
+
+# The size is asked of github.com alone, as `gh repo clone` is: gh resolves
+# OWNER/REPO against its own default host, and an enterprise host's size would
+# be another repository's. Such a target is cloned with its size unknown.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha" "https://github.example.com/acme/widgets.git"
+make_size_gh "$bin" 999999999
+cache=$(mktemp -d)
+result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 \
+	--url https://github.example.com/acme/widgets.git 2>/dev/null)
+assert_json_field "$result" "status" "ok" "an enterprise target: status is ok"
+assert_match_count "$(cat "$bin/gh.log" 2>/dev/null || true)" "0" "an enterprise target: github.com is not asked its size" -F "repos/acme/widgets"
+rm -rf "$bin" "$cache"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

@@ -10,6 +10,7 @@
 #   - parse_remote() — splits a git remote into host / owner / repo
 #   - project_path_ok() — gates an owner/repo project path segment by segment
 #   - rc_timeout() — runs a command under the resolved GNU timeout binary
+#   - cap_from_env() — reads a size or count cap from the environment
 
 # Guard: skip if already loaded
 [[ -n "${_RC_LIB_LOADED:-}" ]] && return 0
@@ -509,7 +510,7 @@ rc_require_timeout() {
 #                     any GIT_CONFIG_* entries the caller set, and written to no
 #                     config file. A non-numeric GIT_CONFIG_COUNT is left alone;
 #                     git refuses it either way.
-# shellcheck disable=SC2034 # read by rc-clone-target.sh and prepare-config.sh.
+# shellcheck disable=SC2034 # read by rc-clone-target.sh, prepare-target.sh and prepare-config.sh.
 rc_git_network_env() { # forge host
 	local index
 	RC_GIT_NO_PROMPT=(env GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_ASKPASS= SSH_ASKPASS=)
@@ -520,6 +521,17 @@ rc_git_network_env() { # forge host
 		RC_GIT_GH_AUTH=("GIT_CONFIG_COUNT=$((index + 1))"
 			"GIT_CONFIG_KEY_${index}=credential.https://github.com.helper"
 			"GIT_CONFIG_VALUE_${index}=!gh auth git-credential")
+	fi
+}
+
+# <name> <default> — the integer in environment variable <name>, else <default>.
+# Base 10 is forced: a leading zero would otherwise read as octal.
+cap_from_env() {
+	local value="${!1:-}"
+	if [[ "$value" =~ ^[0-9]{1,18}$ ]]; then
+		echo "$((10#$value))"
+	else
+		echo "$2"
 	fi
 }
 

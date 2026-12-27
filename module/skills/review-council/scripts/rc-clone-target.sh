@@ -82,14 +82,16 @@ emit() { # status message
 	json_output "$1" "$2" "$payload"
 }
 
-# <name> <default> — the integer in environment variable <name>, else <default>.
-# Base 10 is forced: a leading zero would otherwise read as octal.
-cap_from_env() {
-	local value="${!1:-}"
-	if [[ "$value" =~ ^[0-9]{1,18}$ ]]; then
-		echo "$((10#$value))"
+# <var> <cap> [<needed>] — sets `remedy` to the sentence a cap's skip message
+# ends with: what to set, and to what, for the next run to materialize the
+# target. <needed> is the size or count the target was measured at, when the
+# check knows it; a check that stops reading one past its cap knows only that
+# the cap is too low.
+cap_remedy() {
+	if [[ -n "${3:-}" ]]; then
+		remedy="Set $1 to $3 or more and re-run the review to read it from a clone."
 	else
-		echo "$2"
+		remedy="Set $1 above $2 and re-run the review to read it from a clone."
 	fi
 }
 
@@ -421,7 +423,8 @@ if [[ "$forge" == "gitlab" ]]; then
 	archive_bytes=$(wc -c <"$archive")
 	if ((${archive_bytes//[^0-9]/} > max_bytes)); then
 		review_root="."
-		emit "skip" "The archive of ${head_label} is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (${max_bytes} bytes); reviewing from diff only."
+		cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_BYTES "$max_bytes"
+		emit "skip" "The archive of ${head_label} is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (${max_bytes} bytes); reviewing from diff only. ${remedy}"
 		exit 0
 	fi
 	if [[ "$cached" != true && "$downloaded" != true ]]; then
@@ -454,7 +457,8 @@ if [[ "$forge" == "gitlab" ]]; then
 		;;
 	entries)
 		review_root="."
-		emit "skip" "The archive of ${head_label} holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (${max_entries}) entries; reviewing from diff only."
+		cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES "$max_entries"
+		emit "skip" "The archive of ${head_label} holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (${max_entries}) entries; reviewing from diff only. ${remedy}"
 		exit 0
 		;;
 	ok) [[ "$listed" == true ]] ;;
@@ -472,7 +476,8 @@ if [[ "$forge" == "gitlab" ]]; then
 	unpacked="${unpacked//[^0-9]/}"
 	if ((${unpacked:-0} > max_unpacked)); then
 		review_root="."
-		emit "skip" "The archive of ${head_label} unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes); reviewing from diff only."
+		cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES "$max_unpacked"
+		emit "skip" "The archive of ${head_label} unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes); reviewing from diff only. ${remedy}"
 		exit 0
 	fi
 	if [[ "$measured" != true ]]; then
@@ -565,12 +570,15 @@ if [[ "$forge" == "gitlab" ]]; then
 	changed_count=$(jq length <<<"$changed_json")
 	if ((changed_count > max_changed)); then
 		review_root="."
-		emit "skip" "${head_label^} changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (${max_changed}) files; reviewing from diff only."
+		cap_remedy REVIEW_COUNCIL_MAX_CHANGED_FILES "$max_changed" "$changed_count"
+		emit "skip" "${head_label^} changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (${max_changed}) files; reviewing from diff only. ${remedy}"
 		exit 0
 	fi
 	# The changed files share the unpacked cap with the archive.
 	budget=$((max_unpacked - ${unpacked:-0}))
 	changed_paths=$(jq -r '.[]' <<<"$changed_json")
+	# A failure names its path on stderr only. The skip message is relayed to the
+	# user as this tool's own words, and a file name is the author's.
 	while IFS= read -r path; do
 		[[ -n "$path" ]] || continue
 		# Every directory on the way must be a real directory and the file
@@ -583,7 +591,8 @@ if [[ "$forge" == "gitlab" ]]; then
 			if [[ -L "$target" ]] || { [[ $k -lt $((${#parts[@]} - 1)) ]] && [[ -e "$target" && ! -d "$target" ]]; } ||
 				{ [[ $k -eq $((${#parts[@]} - 1)) ]] && [[ -d "$target" ]]; }; then
 				review_root="."
-				emit "skip" "Changed file ${path} of ${head_label} collides with the archive's tree; reviewing from diff only."
+				echo "rc-clone-target: ${path} collides with the archive's tree" >&2
+				emit "skip" "A changed file of ${head_label} collides with the archive's tree; reviewing from diff only."
 				exit 0
 			fi
 		done
@@ -602,14 +611,16 @@ if [[ "$forge" == "gitlab" ]]; then
 		if ((blob_bytes > budget)); then
 			rm -f "${run_tree}.blob"
 			review_root="."
-			emit "skip" "The archive and changed files of ${head_label} unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes); reviewing from diff only."
+			cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES "$max_unpacked"
+			emit "skip" "The archive and changed files of ${head_label} unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes); reviewing from diff only. ${remedy}"
 			exit 0
 		fi
 		budget=$((budget - blob_bytes))
 		if [[ "$fetched" != true ]] || ! mkdir -p "${target%/*}" || ! mv -f "${run_tree}.blob" "$target"; then
 			rm -f "${run_tree}.blob"
 			review_root="."
-			emit "skip" "Fetching changed file ${path} of ${head_label} failed; reviewing from diff only."
+			echo "rc-clone-target: fetching ${path} failed" >&2
+			emit "skip" "Fetching a changed file of ${head_label} failed; reviewing from diff only."
 			exit 0
 		fi
 	done <<<"$changed_paths"
@@ -623,6 +634,30 @@ if [[ "$forge" == "gitlab" ]]; then
 	review_root="$run_tree"
 	ok_message="Materialized ${owner}/${repo} at ${head_label} (${head_sha}) from its archive into a tree for this run, changed files fetched exactly; removed ${special_files_removed} link(s) or special file(s)."
 else
+	# A blobless clone still downloads every commit and tree in the history, and
+	# the run's worktree every file at the head, so a large repository could
+	# fill the disk. GitHub reports a repository's size, in KB, before anything
+	# is downloaded: over the cap, nothing is cloned. Asked before a cached
+	# entry is reused too, since the worktree is checked out either way. Only
+	# github.com is asked, as only it is cloned with gh, and it is named: gh
+	# would otherwise ask its default host, which GH_HOST can move, and that
+	# answer would describe another repository. An unknown size (a failed call,
+	# or an answer that is not a size) is not refused: a lost API call would
+	# cost the review its clone, and the count caps below still bound the cache.
+	# The size is the base repository's, compressed. It does not bound what a
+	# pull request's head unpacks to, which its author decides: one compressible
+	# blob at thousands of paths is small to fetch and large to check out.
+	max_clone=$(cap_from_env REVIEW_COUNCIL_CLONE_MAX_BYTES 2147483648)
+	if [[ "$forge" == "github" ]] && [[ "$target_host" == "github.com" ]] && command -v gh >/dev/null 2>&1; then
+		repo_kb=$(rc_timeout 30 "${no_prompt[@]}" gh api --hostname github.com "repos/${owner}/${repo}" --jq .size 2>/dev/null) || repo_kb=""
+		if [[ "$repo_kb" =~ ^[0-9]{1,15}$ ]] && ((10#$repo_kb * 1024 > max_clone)); then
+			review_root="."
+			repo_bytes=$((10#$repo_kb * 1024))
+			cap_remedy REVIEW_COUNCIL_CLONE_MAX_BYTES "$max_clone" "$repo_bytes"
+			emit "skip" "${owner}/${repo} is ${repo_bytes} bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (${max_clone} bytes); reviewing from diff only. ${remedy}"
+			exit 0
+		fi
+	fi
 	clone_ok=false
 	# A clone is reused only if its origin is the repository asked for. The key
 	# above keeps distinct projects apart, but an entry may predate it, or have
@@ -742,8 +777,9 @@ else
 	# A blobless clone downloads the blobs it needs here. If the worktree cannot
 	# be populated, the tree is empty and every finding would be stripped
 	# FILE_NOT_FOUND (a false-clean review), so fall back to diff-only review
-	# instead of emitting a misleading "ok".
-	if ! "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" worktree add -q --detach "$run_tree" "$head_commit" >/dev/null 2>&1; then
+	# instead of emitting a misleading "ok". Longer than the clone's bound: this
+	# writes every file at the head, after downloading it.
+	if ! rc_timeout 600 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" worktree add -q --detach "$run_tree" "$head_commit" >/dev/null 2>&1; then
 		rm_tree "$run_tree"
 		git -C "$dest" worktree prune >/dev/null 2>&1 || true
 		run_tree=""

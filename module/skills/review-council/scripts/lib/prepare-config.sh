@@ -651,8 +651,8 @@ rc_council_from_setting "$(rc_config_value "Council accounts")"
 # materialised elsewhere). There the source is the pull request's base in its
 # clone or, failing that, a checkout of the same repository whose base may lag
 # the forge's, so a difference is not necessarily the change's doing.
-# Candidates are then intersected with changeset.txt, which is the forge's diff
-# of the PR, so only files the PR touches can be listed. That
+# Candidates are then intersected with changeset.txt, which lists the PR's own
+# diff, so only files the PR touches can be listed. That
 # diff covers every file, so spec mode loses nothing there. The cost is that a
 # rename is reported by `--name-only` as its new path only, so in that case a
 # config file moved elsewhere is not listed under its old path.

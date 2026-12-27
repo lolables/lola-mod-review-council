@@ -509,7 +509,18 @@ review's tree). Re-run a review rather than resuming one older than that.
   configured git credential helper. The clone is shared, but each review checks
   the pull request's head out into a tree of its own under `clones/.runs/`, as
   GitLab's reviews do, so concurrent reviews of one repository do not disturb
-  each other.
+  each other. A github.com repository larger than
+  `REVIEW_COUNCIL_CLONE_MAX_BYTES` (default 2 GiB, by the size GitHub reports)
+  is not cloned, and the review falls back to the diff (see below); when GitHub
+  cannot say, or the host is not github.com, the clone goes ahead. A pull
+  request whose files would take more than `REVIEW_COUNCIL_CHECKOUT_MAX_BYTES`
+  (default 2 GiB) once checked out is not cloned either. That size is asked of
+  GitHub before the clone, and the review falls back to the diff when GitHub
+  cannot say, as for a tree of very many files; on other hosts it is not
+  checked. A pull request you have checked out yourself (`gh pr checkout`) is
+  reviewed in place, with no clone and none of these limits. Files are checked out exactly as
+  committed: Git LFS files appear as their pointers, and `.gitattributes` line
+  ending or encoding conversions are not applied.
   Committed symbolic links are written as plain files holding their target
   text, so no reviewer reads through one; if a live link survives anyway, the
   review falls back to the diff. Your own checkout is not reviewed in place
@@ -528,9 +539,14 @@ review's tree). Re-run a review rather than resuming one older than that.
   archives fall back to the diff: the caps are `REVIEW_COUNCIL_ARCHIVE_MAX_BYTES`
   (default 200 MiB), `REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES` (2 GiB),
   `REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES` (200000) and
-  `REVIEW_COUNCIL_MAX_CHANGED_FILES` (300). A cap of `0` is accepted:
+  `REVIEW_COUNCIL_MAX_CHANGED_FILES` (500). A cap of `0` is accepted:
   `REVIEW_COUNCIL_MAX_CHANGED_FILES=0` makes every merge request fall back to
   diff-only review.
+
+When a pull request is reviewed from its diff alone, the review says so and
+why. When a cap was the reason, it names the variable and the value to set
+before re-running, for example
+`REVIEW_COUNCIL_CLONE_MAX_BYTES=4294967296`.
 
 Whatever the forge, a change that adds or retargets a symlink leading out of
 the repository gets a HIGH finding from the built-in symlink check, shown as
@@ -539,7 +555,19 @@ other links in the pull request's tree are judged too; when the forge cannot
 list that tree whole (more than `REVIEW_COUNCIL_MAX_HEAD_LINKS` links, default
 500), the check judges the diff alone and says so in its output.
 
-When materialization fails, the review falls back to the diff.
+When materialization fails, the review falls back to the diff alone: built by
+git if the directory you started in already holds the pull request's commits,
+otherwise the one the forge serves.
+GitHub serves none for a pull request changing more than 300 files, so the
+review then stops, says nothing was reviewed, and gives both reasons. If the
+clone was refused by a cap, raise the variable the message names and re-run: a
+diff taken from a clone has no such limit. The exception is the shallow fallback
+clone, which may lack the history a diff needs and then still depends on
+GitHub's; the message then names the cached clone to delete before re-running.
+
+A pull request whose diff is larger than `REVIEW_COUNCIL_DIFF_MAX_BYTES`
+(default 50 MiB) is not reviewed at all, rather than reviewed from part of it.
+The message names the variable to raise.
 
 ### Reviewing a whole repository at once
 

@@ -13,20 +13,25 @@
 #       Sets pr_title, pr_body, pr_base, pr_head, pr_head_sha, pr_url, pr_state,
 #       pr_status_checks and pr_created_at. Leaves them untouched when the PR
 #       cannot be read, so the caller's "did we get a title" test still decides
-#       whether metadata was obtained.
+#       whether metadata was obtained, and sets pr_fetch_error to the reason, as
+#       one line. The caller stops there: without the PR there is nothing to
+#       review, and an empty result would say there was nothing to find.
 #
-#   rc_forge_fetch_diff <pr> <owner> <repo> <out_file>
-#       Writes the PR diff to out_file. A failure leaves the file empty rather
-#       than aborting: the changeset falls back to the local range.
+#   rc_forge_fetch_diff <pr> <owner> <repo> <out_file> [<max_bytes>]
+#       Writes the PR diff to out_file, and stops one byte past max_bytes: the
+#       caller sees the file is over and refuses it. A failure leaves the file empty, returns
+#       non-zero and prints the forge's reason as one line, so the caller can
+#       tell a refused diff from an empty one. prepare-target.sh asks only when
+#       git could not produce the diff, and stops the review naming the reason.
 #
 #   rc_forge_fetch_merge_base <pr> <owner> <repo> <head_sha>   (optional)
 #       Prints the 40-hex merge-base the PR diff is taken against, or nothing.
 #       Call after rc_forge_fetch_pr, whose baseRefOid it uses.
 #
-# Every function is a no-op-on-failure by design. Preparation must survive a
-# forge that is down, rate-limiting, or refusing auth — the review continues
-# against the diff with less context, which is the module's stated degradation
-# rule.
+# Every other function is a no-op-on-failure by design. Preparation must
+# survive a forge that is down, rate-limiting, or refusing auth — the review
+# continues against the diff with less context, which is the module's stated
+# degradation rule.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # Sets globals the sourcing stage reads; standalone
@@ -80,6 +85,12 @@ RC_FORGE_GH_VISIBLE_AT_JQ='
     [(.created_at // ""), ($submitted[(.pull_request_review_id | tostring)] // "")] | max;
 '
 
+# How messages name this forge's CLI: preparation tells the user what to install
+# or run without knowing which forge it is.
+RC_FORGE_CLI="gh"
+RC_FORGE_CLI_URL="https://cli.github.com"
+RC_FORGE_PR_CMD="gh pr"
+
 # The base branch's tip as rc_forge_fetch_pr read it, kept for
 # rc_forge_fetch_merge_base. Adapter-private, and global so it survives being
 # sourced from inside a function, as RC_FORGE_GL_GATE does in gitlab.sh.
@@ -87,14 +98,20 @@ declare -g RC_FORGE_GH_BASE_OID=""
 
 rc_forge_fetch_pr() {
 	local pr_number="$1" owner="$2" repo="$3"
-	local repo_flag pr_json
+	local repo_flag pr_json err_file status=0
 	repo_flag=$(build_repo_flag "$owner" "$repo")
 	RC_FORGE_GH_BASE_OID=""
+	err_file=$(mktemp) || {
+		pr_fetch_error="no temporary file could be created: no space left, or TMPDIR is not writable"
+		return 0
+	}
 
 	# shellcheck disable=SC2086 # repo_flag is a two-token flag or empty.
 	pr_json=$(rc_timeout 30 gh pr view "$pr_number" $repo_flag \
 		--json number,title,body,baseRefName,baseRefOid,headRefName,headRefOid,url,state,createdAt,statusCheckRollup \
-		2>/dev/null || echo "")
+		2>"$err_file") || status=$?
+	[[ "$status" -eq 0 ]] || pr_fetch_error=$(rc_why_failed "gh pr view" "$status" 30 "$(<"$err_file")")
+	rm -f "$err_file"
 
 	[[ -n "$pr_json" ]] || return 0
 
@@ -117,11 +134,20 @@ rc_forge_fetch_pr() {
 
 rc_forge_fetch_diff() {
 	local pr_number="$1" owner="$2" repo="$3" out_file="$4"
-	local repo_flag
+	local repo_flag err written max="${5:-52428800}" status=0
 	repo_flag=$(build_repo_flag "$owner" "$repo")
 
-	# shellcheck disable=SC2086 # repo_flag is a two-token flag or empty.
-	rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>/dev/null >"$out_file" || true
+	# GitHub refuses the diff of a pull request changing more than 300 files
+	# (HTTP 406).
+	# shellcheck disable=SC2086,SC2312 # repo_flag is a two-token flag or empty;
+	# the caller sets pipefail, so gh's status is the pipeline's.
+	err=$({ rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>&3 | head -c "$((max + 1))" >"$out_file"; } 3>&1) || status=$?
+	# Cut short by `head`, gh fails on the closed pipe. That is the size.
+	written=$(wc -c <"$out_file")
+	[[ "$status" -ne 0 ]] && ((written <= max)) || return 0
+	: >"$out_file"
+	rc_why_failed "gh pr diff" "$status" 30 "$err"
+	return 1
 }
 
 # ---------------------------------------------------------------------------

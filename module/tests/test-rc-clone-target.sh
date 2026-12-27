@@ -13,6 +13,8 @@ source "$SCRIPT_DIR/helpers.sh"
 # name again would review nearly every case in place (#63).
 pr_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 other_sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+# The next step a GitHub refusal ends with when nothing here can lift it.
+gh_local="To have its files reviewed too, run 'gh pr checkout 7' in a clone of acme/widgets and re-run the review there."
 make_mockbin() {
 	local dir="$1" mode="$2" head_commit="$3" remote="${4:-https://github.com/acme/widgets.git}"
 	mkdir -p "$dir"
@@ -28,6 +30,10 @@ case " \$* " in
 esac
 # Detect the subcommand among args, not in "\$1": the real calls are
 # \`git -C DEST fetch\` / \`git -C DEST worktree add\`, so "\$1" is -C.
+if printf '%s\n' "\$@" | grep -qx worktree && printf '%s\n' "\$@" | grep -qx add; then
+	parent=\$(ps -o comm= -p "\$PPID")
+	echo "\${parent##*/}" >>"$dir/checkout-parent.log"
+fi
 if [[ "$mode" == "worktreefail" ]] && printf '%s\n' "\$@" | grep -qx 'worktree'; then exit 1; fi
 if [[ "$mode" == "fetchfail" ]] && printf '%s\n' "\$@" | grep -qx 'fetch'; then exit 1; fi
 # A clone records the URL it was made from; \`git -C DEST remote get-url\`
@@ -59,7 +65,14 @@ MOCKGIT
 	# gh on PATH and runs `gh repo clone` against the network; failing keeps
 	# these cases on the git-clone fallback they assert. Cases that exercise gh
 	# write their own over it.
-	printf '#!/usr/bin/env bash\necho "gh \$*" >>"%s/gh.log"\nexit 1\n' "$dir" >"$dir/gh"
+	# It does answer for the size of a head's files, without which nothing is
+	# checked out.
+	cat >"$dir/gh" <<GHFAIL
+#!/usr/bin/env bash
+echo "gh \$*" >>"$dir/gh.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
+exit 1
+GHFAIL
 	chmod +x "$dir/gh"
 }
 
@@ -237,10 +250,12 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
 assert_json_field "$result" "status" "skip" "status is skip on checkout failure"
 assert_json_field "$result" "review_root" "." "review_root falls back to ."
 assert_json_field "$result" "message" \
-	"Checkout of pull/7/head failed; reviewing from diff only." \
-	"message names the failed checkout"
+	"Checkout of pull/7/head failed: git worktree add exited 1; reviewing from diff only. Check the free space of ${cache}/review-council/clones and re-run the review. ${gh_local}" \
+	"message names the failed checkout and what to do"
 left=$(find "$cache/review-council/clones/.runs" -mindepth 1 | wc -l | tr -d ' ')
 assert_equals "$left" "0" "the failed run's tree is removed"
+parent=$(sed 's/^gtimeout$/timeout/' "$bin/checkout-parent.log")
+assert_equals "$parent" "timeout" "the checkout runs under a time limit"
 rm -rf "$bin" "$cache"
 
 # Test 6b: fetch of the PR head fails -> skip (no false-clean empty tree)
@@ -255,8 +270,8 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
 assert_json_field "$result" "status" "skip" "status is skip on fetch failure"
 assert_json_field "$result" "review_root" "." "review_root falls back to ."
 assert_json_field "$result" "message" \
-	"Fetch of pull/7/head failed; reviewing from diff only." \
-	"message names the failed fetch"
+	"Fetch of pull/7/head failed: git fetch exited 1; reviewing from diff only. ${gh_local}" \
+	"message names the failed fetch and what to do"
 rm -rf "$bin" "$cache"
 
 # Test 7: malformed identifiers are rejected before any git runs
@@ -302,6 +317,7 @@ make_gh_mock() {
 	cat >"$dir/gh" <<GHMOCK
 #!/usr/bin/env bash
 echo "gh \$*" >>"$dir/gh.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHMOCK
 	chmod +x "$dir/gh"
@@ -395,6 +411,7 @@ make_mockbin "$bin" ok "$other_sha"
 cat >"$bin/gh" <<GHMOCK
 #!/usr/bin/env bash
 echo "gh \$*" >>"$bin/gh.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHMOCK
 chmod +x "$bin/gh"
@@ -659,6 +676,9 @@ sha_b=2222222222222222222222222222222222222222
 # the script against it, with any VAR=value arguments in its environment;
 # gl_cleanup removes it, read-only directories included. The cache entry for
 # g/sub/p is $entry; each run's own tree is review_root, under $clones/.runs.
+# The next steps a GitLab refusal ends with.
+gl_retry="Re-run the review. If it stops here again, check the network and your login ('glab auth status')."
+gl_local="To have its files reviewed too, run 'glab mr checkout 7' in a clone of g/sub/p and re-run the review there."
 gl_fixture() {
 	bin=$(mktemp -d)
 	make_mockbin "$bin" ok "$other_sha" "https://gitlab.com/other/repo.git"
@@ -777,7 +797,7 @@ for tc_sha in "$sha_a" "1111" "--x" "${sha_a//1/A}"; do
 		assert_equals "$lookups" "0" "valid --head-sha: no merge request lookup"
 	else
 		assert_json_field "$result" "status" "skip" "--head-sha '$tc_sha': status is skip"
-		assert_json_field "$result" "message" "--head-sha is not a 40-hex commit id; reviewing from diff only." \
+		assert_json_field "$result" "message" "--head-sha is not a 40-hex commit id; reviewing from diff only. Pass the full commit id, or leave --head-sha out." \
 			"--head-sha '$tc_sha': message names the bad sha"
 		if [[ -e "$bin/glab.log" ]]; then
 			echo "  FAIL: --head-sha '$tc_sha': glab was invoked"
@@ -1026,25 +1046,27 @@ while IFS='|' read -r label tc_case want_msg; do
 	result=$(gl_run "${tc_env[@]+"${tc_env[@]}"}")
 	assert_json_field "$result" "status" "skip" "$label: status is skip"
 	assert_json_field "$result" "review_root" "." "$label: review_root stays ."
-	assert_json_field "$result" "message" "$want_msg" "$label: message names the failure"
+	want_msg="${want_msg/@retry/$gl_retry}"
+	want_msg="${want_msg/@archive/Check the free space of $clones, delete $clones/gitlab.com+g+sub+p if it exists, and re-run the review to download it again.}"
+	assert_json_field "$result" "message" "${want_msg/@local/$gl_local}" "$label: message names the failure and the next step"
 	trees=$(find "$clones/.runs" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')
 	assert_equals "$trees" "0" "$label: no run tree or staged blob is left"
 	gl_cleanup
 done <<'CHANGEDCASES'
-listing fails|no-listing|Listing the changed files of merge request 7 failed; reviewing from diff only.
-listing is not an array|not-array|Listing the changed files of merge request 7 failed; reviewing from diff only.
-listing is empty output|empty-listing|Listing the changed files of merge request 7 failed; reviewing from diff only.
-path with a .. component|dotdot|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
-absolute path|absolute|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
-path holding a newline|newline|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
-path with an empty segment|empty-segment|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
-path that is not a string|not-string|Merge request 7 lists an unsafe changed path; refusing it and reviewing from diff only.
-blob fetch fails|fetch-fails|Fetching changed file hidden.txt of merge request 7 failed; reviewing from diff only.
-path under a regular file|under-a-file|Changed file sub/nested.txt/x of merge request 7 collides with the archive's tree; reviewing from diff only.
-path that is a directory|over-a-dir|Changed file sub of merge request 7 collides with the archive's tree; reviewing from diff only.
-more changed files than the cap|over-cap|Merge request 7 changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (1) files; reviewing from diff only.
-two changed files past the unpacked cap together|over-budget-sum|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only.
-changed files past the unpacked cap|over-budget|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only.
+listing fails|no-listing|Listing the changed files of merge request 7 failed: glab api exited 1; reviewing from diff only. @retry
+listing is not an array|not-array|GitLab's list of the changed files of merge request 7 could not be read; reviewing from diff only. @retry
+listing is empty output|empty-listing|GitLab's list of the changed files of merge request 7 could not be read; reviewing from diff only. @retry
+path with a .. component|dotdot|Merge request 7 lists an unsafe changed path, so it is refused; reviewing from diff only. @local
+absolute path|absolute|Merge request 7 lists an unsafe changed path, so it is refused; reviewing from diff only. @local
+path holding a newline|newline|Merge request 7 lists an unsafe changed path, so it is refused; reviewing from diff only. @local
+path with an empty segment|empty-segment|Merge request 7 lists an unsafe changed path, so it is refused; reviewing from diff only. @local
+path that is not a string|not-string|Merge request 7 lists an unsafe changed path, so it is refused; reviewing from diff only. @local
+blob fetch fails|fetch-fails|Fetching a changed file of merge request 7 failed: glab api exited 1; reviewing from diff only. @retry
+path under a regular file|under-a-file|A changed file of merge request 7 collides with the archive's tree; reviewing from diff only. @local
+path that is a directory|over-a-dir|A changed file of merge request 7 collides with the archive's tree; reviewing from diff only. @local
+more changed files than the cap|over-cap|Merge request 7 changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (1) files; reviewing from diff only. Set REVIEW_COUNCIL_MAX_CHANGED_FILES to 2 or more and re-run the review to read it from a clone.
+two changed files past the unpacked cap together|over-budget-sum|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES above 10 and re-run the review to read it from a clone.
+changed files past the unpacked cap|over-budget|The archive and changed files of merge request 7 unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (10 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES above 10 and re-run the review to read it from a clone.
 CHANGEDCASES
 
 # A changed file that fits what is left of the unpacked cap is fetched.
@@ -1072,11 +1094,11 @@ while IFS='|' read -r label tc_var tc_value want want_msg; do
 	fi
 	gl_cleanup
 done <<'CAPCASES'
-compressed size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_BYTES|10|skip|The archive of merge request 7 is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (10 bytes); reviewing from diff only.
-unpacked size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|6|skip|The archive of merge request 7 unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (6 bytes); reviewing from diff only.
+compressed size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_BYTES|10|skip|The archive of merge request 7 is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (10 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_BYTES above 10 and re-run the review to read it from a clone.
+unpacked size over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|6|skip|The archive of merge request 7 unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (6 bytes); reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES above 6 and re-run the review to read it from a clone.
 unpacked size at the cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|7|ok|
 leading zero is decimal|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|08|ok|
-entry count over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES|3|skip|The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (3) entries; reviewing from diff only.
+entry count over the cap|REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES|3|skip|The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (3) entries; reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES above 3 and re-run the review to read it from a clone.
 entry count at the cap|REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES|4|ok|
 non-integer cap|REVIEW_COUNCIL_ARCHIVE_MAX_BYTES|abc|ok|
 negative cap|REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES|-1|ok|
@@ -1097,7 +1119,7 @@ done
 tar -czf "$bin/archive.tgz" -C "$src" "$top"
 result=$(gl_run REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES=100)
 assert_json_field "$result" "message" \
-	"The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (100) entries; reviewing from diff only." \
+	"The archive of merge request 7 holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (100) entries; reviewing from diff only. Set REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES above 100 and re-run the review to read it from a clone." \
 	"600 entries against a cap of 100 are refused"
 mkdir -p "$src/w"
 mv "$src/$top" "$src/w/$top"
@@ -1105,7 +1127,7 @@ echo evil >"$src/evil"
 (cd "$src/w" && tar -czPf "$bin/archive.tgz" "$top" "$top/../../evil")
 result=$(gl_run)
 assert_json_field "$result" "message" \
-	"The archive of merge request 7 names a path outside its tree; refusing it and reviewing from diff only." \
+	"The archive of merge request 7 names a path outside its tree, so it is refused; reviewing from diff only. ${gl_local}" \
 	"a .. member among ordinary ones is refused"
 rm -rf "$src"
 gl_cleanup
@@ -1123,7 +1145,7 @@ TARMOCK
 chmod +x "$bin/tar"
 result=$(gl_run)
 assert_json_field "$result" "message" \
-	"The archive of merge request 7 could not be read; reviewing from diff only." \
+	"The archive of merge request 7 could not be read; reviewing from diff only. Check the free space of ${clones}, delete ${entry} if it exists, and re-run the review to download it again." \
 	"a listing that fails after its members is refused"
 gl_cleanup
 
@@ -1205,7 +1227,7 @@ echo evil >"$src/evil"
 rm -rf "$src"
 result=$(gl_run)
 assert_json_field "$result" "message" \
-	"The archive of merge request 7 names a path outside its tree; refusing it and reviewing from diff only." \
+	"The archive of merge request 7 names a path outside its tree, so it is refused; reviewing from diff only. ${gl_local}" \
 	"a tampered cached archive is refused"
 gl_cleanup
 gl_fixture
@@ -1297,7 +1319,9 @@ while IFS='|' read -r label tc_case want_msg; do
 		--forge gitlab --owner g/sub --repo p --pr 7 2>/dev/null)
 	assert_json_field "$result" "status" "skip" "$label: status is skip"
 	assert_json_field "$result" "review_root" "." "$label: review_root stays ."
-	assert_json_field "$result" "message" "$want_msg" "$label: message names the failure"
+	want_msg="${want_msg/@retry/$gl_retry}"
+	want_msg="${want_msg/@archive/Check the free space of $clones, delete $clones/gitlab.com+g+sub+p if it exists, and re-run the review to download it again.}"
+	assert_json_field "$result" "message" "${want_msg/@local/$gl_local}" "$label: message names the failure and the next step"
 	# No run tree or download survives a failure. Only an archive that passed
 	# every check (the one with no files) may stay cached.
 	written=$(find "$clones/.runs" "$clones" -mindepth 1 -maxdepth 1 \( -path "$clones/.runs/*" -o -name '.archive.*' \) 2>/dev/null || true)
@@ -1315,17 +1339,17 @@ while IFS='|' read -r label tc_case want_msg; do
 	fi
 	rm -rf "$bin" "$cache" "$outside"
 done <<'ARCHIVECASES'
-merge request lookup fails|mr-fails|Lookup of merge request 7 on gitlab.com failed; reviewing from diff only.
-archive download fails|archive-fails|Download of the archive of merge request 7 failed; reviewing from diff only.
-short sha|short-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only.
-uppercase sha|upper-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only.
-option-shaped sha|option-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only.
-no sha|no-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only.
-lookup is not JSON|not-json|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only.
-not an archive|not-archive|The archive of merge request 7 could not be read; reviewing from diff only.
-archive with no files|empty-archive|The archive of merge request 7 holds no files; reviewing from diff only.
-member with a .. component|dotdot-member|The archive of merge request 7 names a path outside its tree; refusing it and reviewing from diff only.
-absolute member|absolute-member|The archive of merge request 7 names a path outside its tree; refusing it and reviewing from diff only.
+merge request lookup fails|mr-fails|Lookup of merge request 7 on gitlab.com failed: glab api exited 1; reviewing from diff only. @retry
+archive download fails|archive-fails|Download of the archive of merge request 7 failed: glab api exited 1; reviewing from diff only. @retry
+short sha|short-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only. @retry
+uppercase sha|upper-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only. @retry
+option-shaped sha|option-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only. @retry
+no sha|no-sha|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only. @retry
+lookup is not JSON|not-json|Merge request 7 on gitlab.com reported no 40-hex head sha; reviewing from diff only. @retry
+not an archive|not-archive|The archive of merge request 7 could not be read; reviewing from diff only. @archive
+archive with no files|empty-archive|The archive of merge request 7 holds no files; reviewing from diff only. @local
+member with a .. component|dotdot-member|The archive of merge request 7 names a path outside its tree, so it is refused; reviewing from diff only. @local
+absolute member|absolute-member|The archive of merge request 7 names a path outside its tree, so it is refused; reviewing from diff only. @local
 ARCHIVECASES
 
 # Test 14b: a host glab is not logged in to is never sent a request
@@ -1345,7 +1369,7 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
 assert_json_field "$result" "status" "skip" "unconfigured host: status is skip"
 assert_json_field "$result" "review_root" "." "unconfigured host: review_root stays ."
 assert_json_field "$result" "message" \
-	"glab is not logged in to evil.example.net; run 'glab auth login --hostname evil.example.net' first. Refusing to send GitLab credentials to a host glab is not configured for. Reviewing from diff only." \
+	"glab is not logged in to evil.example.net; run 'glab auth login --hostname evil.example.net' first. Refusing to send GitLab credentials to a host glab is not configured for; reviewing from diff only. Then re-run the review." \
 	"unconfigured host: message carries the gate's refusal"
 calls=$(tr '\n' ';' <"$bin/glab.log")
 assert_equals "$calls" "glab auth status --hostname evil.example.net;" \
@@ -1362,7 +1386,7 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
 	--url https://git.example.org:8443/g/sub/p 2>/dev/null)
 assert_json_field "$result" "status" "skip" "ported host: status is skip"
 assert_json_field "$result" "message" \
-	"'https://git.example.org:8443/g/sub/p' names no GitLab host glab can address (a port is not supported); reviewing from diff only." \
+	"'https://git.example.org:8443/g/sub/p' names no GitLab host glab can address (a port is not supported); reviewing from diff only. Configure glab's api_host for that host, and use its URL without the port." \
 	"ported host: message says why"
 if [[ -e "$bin/glab.log" ]]; then
 	echo "  FAIL: ported host: glab was invoked"
@@ -1530,6 +1554,7 @@ make_mockbin "$bin" partialfail "$other_sha" "https://example.invalid/other/repo
 cat >"$bin/gh" <<GHMOCK
 #!/usr/bin/env bash
 echo "GIT_TERMINAL_PROMPT=\${GIT_TERMINAL_PROMPT-unset} GCM_INTERACTIVE=\${GCM_INTERACTIVE-unset} GIT_ASKPASS=\${GIT_ASKPASS-unset} SSH_ASKPASS=\${SSH_ASKPASS-unset}" >>"$bin/env.log"
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
 exit 1
 GHMOCK
 chmod +x "$bin/gh"
@@ -1538,8 +1563,9 @@ result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" GIT_TERMINAL_PROMPT=1 GCM_INT
 	GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false bash "$SCRIPT" \
 	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
 assert_json_field "$result" "status" "ok" "status is ok"
-# gh, the blobless clone, the shallow clone and the fetch.
-want_calls=4
+# gh's two size calls (the repository's and the head's), gh's clone, the
+# blobless clone, the shallow clone and the fetch.
+want_calls=6
 calls=$(wc -l <"$bin/env.log" | tr -d ' ')
 assert_equals "$calls" "$want_calls" "every network call was recorded"
 stray=$(grep -cvxF "$want_env" "$bin/env.log" || true)
@@ -1642,7 +1668,11 @@ if [[ "\$sub" == clone ]]; then
 fi
 MOCKGIT
 	chmod +x "$dir/git"
-	printf '#!/usr/bin/env bash\nexit 1\n' >"$dir/gh"
+	cat >"$dir/gh" <<GHFAIL
+#!/usr/bin/env bash
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
+exit 1
+GHFAIL
 	chmod +x "$dir/gh"
 }
 while IFS='|' read -r label tc_url tc_env want_helper want_key0; do
@@ -1872,7 +1902,7 @@ result=$(cd "$fixture" && PATH="$gbin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRI
 assert_json_field "$result" "status" "skip" "unknown --head-sha: status is skip"
 assert_json_field "$result" "review_root" "." "unknown --head-sha: review_root stays ."
 assert_json_field "$result" "message" \
-	"Head commit 0123456789abcdef0123456789abcdef01234567 of pull/7/head is not in the fetched history; reviewing from diff only." \
+	"Head commit 0123456789abcdef0123456789abcdef01234567 of pull/7/head is not in the fetched history; reviewing from diff only. Re-run the review: the pull request has probably been pushed to since." \
 	"unknown --head-sha: message names the missing commit"
 
 # Test 28: a GitHub run tree is pruned like a GitLab one, metadata and all
@@ -1894,6 +1924,286 @@ assert_equals "$([[ -e "$clone/.git/worktrees/${root7##*/}" ]] && echo present)"
 listed=$(git -C "$clone" worktree list --porcelain | awk -v w="worktree $root7" '$0 == w' | wc -l | tr -d ' ')
 assert_equals "$listed" "0" "git no longer lists it"
 rm -rf "$cache" "$fixture" "$gbin" "$canary"
+
+# Test 29: a GitHub repository larger than the clone cap is not cloned
+# GitLab's archive caps bound what a merge request may write to disk; a GitHub
+# clone had only count caps. A blobless clone still downloads every commit and
+# tree, and the run's worktree every file at the head, so a large repository
+# could fill the disk. GitHub reports a repository's size (KB) before anything
+# is downloaded. Unknown (the call failed, or answered something that is not a
+# size) is not refused: a lost API call would otherwise cost every review its
+# clone, and the count caps still hold.
+make_size_gh() { # dir answer — `gh api --hostname github.com repos/acme/widgets --jq .size` prints <answer>, "" fails
+	cat >"$1/gh" <<GHSIZE
+#!/usr/bin/env bash
+echo "gh \$*" >>"$1/gh.log"
+if [[ "\$*" == "api --hostname github.com repos/acme/widgets --jq .size" && -n "$2" ]]; then
+	echo "$2"
+	exit 0
+fi
+if [[ "\$*" == *"/git/trees/"* ]]; then echo '{"truncated":false,"tree":[]}'; exit 0; fi
+exit 1
+GHSIZE
+	chmod +x "$1/gh"
+}
+echo "Test 29: GitHub clone size cap"
+while IFS='|' read -r tc_label tc_answer tc_cap tc_status tc_message; do
+	[[ -n "$tc_label" ]] || continue
+	bin=$(mktemp -d)
+	make_mockbin "$bin" ok "$other_sha"
+	make_size_gh "$bin" "$tc_answer"
+	cache=$(mktemp -d)
+	tc_env=()
+	[[ -z "$tc_cap" ]] || tc_env=("REVIEW_COUNCIL_CLONE_MAX_BYTES=$tc_cap")
+	result=$(env ${tc_env[@]+"${tc_env[@]}"} PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+		--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+	assert_json_field "$result" "status" "$tc_status" "$tc_label: status is $tc_status"
+	cloned=$(grep -c ' clone ' "$bin/git.log" 2>/dev/null || true)
+	if [[ "$tc_status" == "skip" ]]; then
+		assert_json_field "$result" "message" "$tc_message" "$tc_label: the message names the cap"
+		assert_json_field "$result" "review_root" "." "$tc_label: review_root is ."
+		assert_equals "$cloned" "0" "$tc_label: nothing is cloned"
+	else
+		assert_equals "$((cloned > 0))" "1" "$tc_label: the repository is cloned"
+	fi
+	rm -rf "$bin" "$cache"
+done <<'CASES'
+over the cap|2048|1048576|skip|acme/widgets is 2097152 bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (1048576 bytes); reviewing from diff only. Set REVIEW_COUNCIL_CLONE_MAX_BYTES to 2097152 or more and re-run the review to read it from a clone.
+at the cap|1024|1048576|ok|
+under the default cap|20700||ok|
+over the default cap|2097153||skip|acme/widgets is 2147484672 bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (2147483648 bytes); reviewing from diff only. Set REVIEW_COUNCIL_CLONE_MAX_BYTES to 2147484672 or more and re-run the review to read it from a clone.
+size call fails|||ok|
+size is not a number|null||ok|
+size too long to be one|1234567890123456789||ok|
+non-integer cap ignored|2048|abc|ok|
+CASES
+
+# A cached clone is no exemption: the run's worktree still checks out every
+# file at the head, so the cap is asked before the cache entry is reused.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_size_gh "$bin" 2048
+cache=$(mktemp -d)
+mkdir -p "$cache/review-council/clones/github.com+acme+widgets/.git"
+result=$(REVIEW_COUNCIL_CLONE_MAX_BYTES=1048576 PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+assert_json_field "$result" "status" "skip" "a cached clone over the cap: status is skip"
+assert_match_count "$(cat "$bin/git.log" 2>/dev/null || true)" "0" "a cached clone over the cap: no worktree is added" -F "worktree add"
+rm -rf "$bin" "$cache"
+
+# The size is asked of github.com alone, as `gh repo clone` is: gh resolves
+# OWNER/REPO against its own default host, and an enterprise host's size would
+# be another repository's. Such a target is cloned with its size unknown.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha" "https://github.example.com/acme/widgets.git"
+make_size_gh "$bin" 999999999
+cache=$(mktemp -d)
+result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 \
+	--url https://github.example.com/acme/widgets.git 2>/dev/null)
+assert_json_field "$result" "status" "ok" "an enterprise target: status is ok"
+assert_match_count "$(cat "$bin/gh.log" 2>/dev/null || true)" "0" "an enterprise target: github.com is not asked its size" -F "repos/acme/widgets"
+rm -rf "$bin" "$cache"
+
+# Test 30: a pull request's files are measured before anything is cloned
+# The repository's size says nothing about its pull requests: an author can put
+# one compressible blob at thousands of paths, small to fetch and large to
+# check out. GitHub's tree API gives every file's size with nothing downloaded.
+# The fake gh answers from files: <sha>.r for the recursive list of a tree,
+# <sha> for one level of it, and fails for any other.
+make_tree_gh() { # dir
+	mkdir -p "$1/trees"
+	cat >"$1/gh" <<GHTREE
+#!/usr/bin/env bash
+echo "gh \$*" >>"$1/gh.log"
+prefix="api --hostname github.com repos/acme/widgets/git/trees/"
+call="\$*"
+[[ "\$call" == "\$prefix"* ]] || exit 1
+name="\${call#"\$prefix"}"
+[[ "\$name" != *"?recursive=1" ]] || name="\${name%"?recursive=1"}.r"
+cat "$1/trees/\$name" 2>/dev/null
+GHTREE
+	chmod +x "$1/gh"
+}
+echo "Test 30: GitHub checkout size cap"
+over="The files of pull/7/head take more than REVIEW_COUNCIL_CHECKOUT_MAX_BYTES (8192 bytes) once checked out; reviewing from diff only. Set REVIEW_COUNCIL_CHECKOUT_MAX_BYTES above 8192 and re-run the review to read it from a clone."
+unknown="GitHub did not report the size of the files of pull/7/head: gh api exited 1; reviewing from diff only. Re-run the review. If it stops here again, check the network and your login ('gh auth status')."
+unreadable="GitHub's list of the files of pull/7/head could not be read; reviewing from diff only. Re-run the review. If it stops here again, check the network and your login ('gh auth status')."
+too_many="pull/7/head holds too many files for GitHub to report their total size; reviewing from diff only. ${gh_local}"
+blob4k='{"type":"blob","sha":"b","size":4096}'
+# <label>^<recursive list of the head>^<one level of the head>^<recursive list of its subtree s1>^<message, empty for ok>
+while IFS='^' read -r tc_label tc_all tc_level tc_sub tc_message; do
+	bin=$(mktemp -d)
+	make_mockbin "$bin" ok "$other_sha"
+	make_tree_gh "$bin"
+	[[ -z "$tc_all" ]] || echo "$tc_all" >"$bin/trees/$pr_sha.r"
+	[[ -z "$tc_level" ]] || echo "$tc_level" >"$bin/trees/$pr_sha"
+	[[ -z "$tc_sub" ]] || echo "$tc_sub" >"$bin/trees/s1.r"
+	cache=$(mktemp -d)
+	result=$(REVIEW_COUNCIL_CHECKOUT_MAX_BYTES=8192 PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+		--forge github --owner acme --repo widgets --pr 7 --head-sha "$pr_sha" 2>/dev/null)
+	cloned=$(grep -c ' clone ' "$bin/git.log" 2>/dev/null || true)
+	if [[ -n "$tc_message" ]]; then
+		assert_json_field "$result" "status" "skip" "$tc_label: status is skip"
+		assert_json_field "$result" "message" "$tc_message" "$tc_label: the message says why"
+		assert_equals "$cloned" "0" "$tc_label: nothing is cloned"
+	else
+		assert_json_field "$result" "status" "ok" "$tc_label: status is ok"
+	fi
+	rm -rf "$bin" "$cache"
+done <<CASES
+at the cap^{"truncated":false,"tree":[$blob4k,$blob4k]}^^^
+one byte over^{"truncated":false,"tree":[$blob4k,{"type":"blob","sha":"b","size":4097}]}^^^$over
+one blob at three paths^{"truncated":false,"tree":[$blob4k,$blob4k,$blob4k]}^^^$over
+empty files and directories take a block each^{"truncated":false,"tree":[{"type":"blob","sha":"e","size":0},{"type":"tree","sha":"t"},{"type":"commit","sha":"c"}]}^^^$over
+a cut-off list already over^{"truncated":true,"tree":[$blob4k,$blob4k,$blob4k]}^^^$over
+a cut-off list, its directories fit^{"truncated":true,"tree":[]}^{"truncated":false,"tree":[{"type":"tree","sha":"s1"}]}^{"truncated":false,"tree":[$blob4k]}^
+a cut-off list, a directory does not fit^{"truncated":true,"tree":[]}^{"truncated":false,"tree":[{"type":"tree","sha":"s1"}]}^{"truncated":false,"tree":[$blob4k,$blob4k]}^$over
+a cut-off list, a directory GitHub cannot list^{"truncated":true,"tree":[]}^{"truncated":false,"tree":[{"type":"tree","sha":"s1"}]}^^$unknown
+one level is itself cut off^{"truncated":true,"tree":[]}^{"truncated":true,"tree":[]}^^$too_many
+the call fails^^^^$unknown
+not a tree^[]^^^$unreadable
+CASES
+
+# A tree that never stops branching is given up on, not walked for ever.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_tree_gh "$bin"
+echo '{"truncated":true,"tree":[]}' | tee "$bin/trees/$pr_sha.r" >"$bin/trees/s1.r"
+echo '{"truncated":false,"tree":[{"type":"tree","sha":"s1"},{"type":"tree","sha":"s1"}]}' | tee "$bin/trees/$pr_sha" >"$bin/trees/s1"
+cache=$(mktemp -d)
+result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 --head-sha "$pr_sha" 2>/dev/null)
+assert_json_field "$result" "message" "$too_many" "an endless tree: the message says why"
+asked=$(grep -c 'git/trees/' "$bin/gh.log" || true)
+assert_equals "$asked" "100" "an endless tree: GitHub is asked 100 times at most"
+rm -rf "$bin" "$cache"
+
+# With no --head-sha the head is known only once fetched, so it is measured
+# then, still before the checkout.
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_tree_gh "$bin"
+cache=$(mktemp -d)
+result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+assert_json_field "$result" "message" "$unknown" "no --head-sha: the fetched head is measured"
+gh_log=$(cat "$bin/gh.log")
+git_log=$(cat "$bin/git.log")
+assert_match_count "$gh_log" "1" "no --head-sha: the commit asked about is the fetched one" -F "git/trees/deadbeef?recursive=1"
+assert_match_count "$git_log" "0" "no --head-sha: nothing is checked out" -F "worktree add"
+rm -rf "$bin" "$cache"
+
+# Test 31: the author's .gitattributes cannot make files grow at checkout
+# The size measured is the committed one. A Git LFS pointer, `$Id$` and a line
+# ending or encoding conversion would each write more than that.
+echo "Test 31: files are checked out as committed"
+fixture=$(mktemp -d)
+gbin=$(mktemp -d)
+cache=$(mktemp -d)
+(
+	cd "$fixture"
+	git_init_sandbox
+	git checkout -q -b main
+	# shellcheck disable=SC2016 # `$Id$` is git's keyword, not a variable.
+	printf '$Id$\n' >id.txt
+	printf 'a\nb\n' >eol.txt
+	printf 'text\n' >enc.txt
+	printf 'pointer\n' >big.bin
+	git add .
+	printf 'id.txt ident\neol.txt text eol=crlf\nenc.txt working-tree-encoding=UTF-32LE\nbig.bin filter=grow\n' >.gitattributes
+	git add .gitattributes
+	git commit -qm files
+	git update-ref refs/pull/7/head HEAD
+)
+make_fixture_git "$gbin" "$fixture"
+result=$(cd "$fixture" && PATH="$gbin:$PATH" XDG_CACHE_HOME="$cache" \
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=filter.grow.smudge GIT_CONFIG_VALUE_0='cat; echo grown' bash "$SCRIPT" \
+	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+assert_json_field "$result" "status" "ok" "status is ok"
+root=$(jq -r '.review_root' <<<"$result")
+for f in id.txt eol.txt enc.txt big.bin; do
+	same=no
+	cmp -s "$fixture/$f" "$root/$f" && same=yes
+	assert_equals "$same" "yes" "$f is written byte for byte"
+done
+rm -rf "$fixture" "$gbin" "$cache"
+
+# Test 32: the caps' defaults
+bin=$(mktemp -d)
+make_mockbin "$bin" ok "$other_sha"
+make_tree_gh "$bin"
+echo "Test 32: cap defaults"
+# <label>|<size in bytes>|<status>
+while IFS='|' read -r tc_label tc_size tc_status; do
+	echo "{\"truncated\":false,\"tree\":[{\"type\":\"blob\",\"sha\":\"b\",\"size\":$tc_size}]}" >"$bin/trees/$pr_sha.r"
+	cache=$(mktemp -d)
+	result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+		--forge github --owner acme --repo widgets --pr 7 --head-sha "$pr_sha" 2>/dev/null)
+	assert_json_field "$result" "status" "$tc_status" "$tc_label: status is $tc_status"
+	rm -rf "$cache"
+done <<'CASES'
+a 2 GiB checkout|2147483648|ok
+a checkout over 2 GiB|2147483649|skip
+CASES
+rm -rf "$bin"
+gl_fixture
+jq -nc '[range(501) | {new_path: "f\(.)"}]' >"$bin/diffs.json"
+result=$(gl_run)
+assert_json_field "$result" "message" \
+	"Merge request 7 changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (500) files; reviewing from diff only. Set REVIEW_COUNCIL_MAX_CHANGED_FILES to 501 or more and re-run the review to read it from a clone." \
+	"501 changed files are over the default"
+gl_cleanup
+
+# Test 33: a clone that fails says why, what to do, and does not try the same
+# transfer twice. The fake gh and git fail every clone the way <mode> says.
+echo "Test 33: clone failures name their cause and next step"
+while IFS='|' read -r tc_label tc_mode tc_clones tc_cause tc_next; do
+	bin=$(mktemp -d)
+	make_mockbin "$bin" ok "$other_sha"
+	cat >"$bin/fail" <<'FAILCLONE'
+#!/usr/bin/env bash
+case "$1" in
+timeout) exit 124 ;;
+network) echo "Cloning into 'x'..." >&2; echo "fatal: unable to access 'https://github.com/acme/widgets.git/': Could not resolve host: github.com" >&2 ;;
+login) echo "fatal: could not read Username for 'https://github.com': terminal prompts disabled" >&2 ;;
+disk) echo "fatal: write error: No space left on device" >&2 ;;
+missing) echo "remote: Repository not found." >&2; echo "fatal: repository 'https://github.com/acme/widgets.git/' not found" >&2 ;;
+esac
+exit 128
+FAILCLONE
+	chmod +x "$bin/fail"
+	for tool in git gh; do
+		script=$(
+			sed -n 1p "$bin/$tool"
+			printf 'if printf "%%s\\n" "$@" | grep -qx clone; then echo "%s clone" >>"%s/clones.log"; exec "%s/fail" %s; fi\n' "$tool" "$bin" "$bin" "$tc_mode"
+			sed 1d "$bin/$tool"
+		)
+		printf '%s\n' "$script" >"$bin/$tool"
+	done
+	cache=$(mktemp -d)
+	result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
+		--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
+	assert_json_field "$result" "message" "Clone of acme/widgets failed: ${tc_cause}; reviewing from diff only. ${tc_next}" \
+		"$tc_label: the message gives the cause and the next step"
+	tried=$(wc -l <"$bin/clones.log" | tr -d ' ')
+	assert_equals "$tried" "$tc_clones" "$tc_label: $tc_clones clones are tried"
+	rm -rf "$bin" "$cache"
+done <<'CASES'
+a timeout|timeout|2|timed out after 120 seconds|Check your network connection, then re-run the review.
+no network|network|3|fatal: unable to access 'https://github.com/acme/widgets.git/': Could not resolve host: github.com|Check your network connection, then re-run the review.
+no login|login|3|fatal: could not read Username for 'https://github.com': terminal prompts disabled|Run 'gh auth status' to see the login in use, renew it with 'gh auth login --hostname github.com' (or replace the token variable it names), then re-run the review.
+a full disk|disk|3|fatal: write error: No space left on device|Free some disk space, then re-run the review.
+no such repository|missing|3|fatal: repository 'https://github.com/acme/widgets.git/' not found|Check the number and the repository. If it is private, the login that 'gh auth status' shows must have access to it.
+CASES
+
+# Test 34: every refusal goes through skip(), which demands a next step
+# A new one that emits the status itself would bypass that.
+echo "Test 34: no refusal bypasses skip()"
+source_text=$(cat "$SCRIPT")
+assert_match_count "$source_text" "1" "only skip() emits the skip status" -F 'emit "skip"'
+bare=$(grep -E '^[[:space:]]*skip "' "$SCRIPT" | grep -cvE '" ("[^"]+.*"|\\)$' || true)
+assert_equals "$bare" "0" "every call passes a next step"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

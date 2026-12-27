@@ -30,11 +30,8 @@ set -uo pipefail
 changeset_files=""
 diff_content=""
 has_diff=false
-# diff.patch must be git's plain format with a/ b/ prefixes whatever the
-# operator configured: color.diff=always, diff.external, diff.mnemonicPrefix,
-# diff.noprefix, diff.relative or a textconv driver would each hide a symlink
-# section from rc-check-symlinks.sh, or name it at the wrong path.
-git_diff_plain=(diff --no-color --no-ext-diff --no-textconv --no-relative --src-prefix=a/ --dst-prefix=b/)
+# git_diff_plain, the options every diff here is taken with, is defined in
+# prepare-target.sh (Section 6c), which takes the PR diff from git with it.
 
 if [[ "$mode" == "code" ]]; then
 	if [[ "$input_type" == "all" ]] || $rc_no_git; then
@@ -152,7 +149,7 @@ if [[ "$mode" == "code" ]]; then
 		has_diff=true
 	elif [[ "$input_type" == "ref_range" ]]; then
 		require_resolvable_range "$input_value"
-		changeset_files=$(git diff --name-only "$input_value" -- 2>/dev/null | rc_unquote_lines || echo "")
+		changeset_files=$(git diff --name-only --ignore-submodules=untracked "$input_value" -- 2>/dev/null | rc_unquote_lines || echo "")
 		diff_content=$(git "${git_diff_plain[@]}" "$input_value" -- 2>/dev/null || echo "")
 		has_diff=true
 	else
@@ -165,8 +162,8 @@ if [[ "$mode" == "code" ]]; then
 			# no trailing slashes — so every use below can trust the strings.
 			IFS=',' read -ra scope_paths <<<"$scope_dir"
 
-			changeset_files=$(git diff --name-only "${base_branch}...HEAD" -- "${scope_paths[@]}" 2>/dev/null | rc_unquote_lines || echo "")
-			changeset_files+=$'\n'$(git diff --name-only HEAD -- "${scope_paths[@]}" 2>/dev/null | rc_unquote_lines || echo "")
+			changeset_files=$(git diff --name-only --ignore-submodules=untracked "${base_branch}...HEAD" -- "${scope_paths[@]}" 2>/dev/null | rc_unquote_lines || echo "")
+			changeset_files+=$'\n'$(git diff --name-only HEAD --ignore-submodules=untracked -- "${scope_paths[@]}" 2>/dev/null | rc_unquote_lines || echo "")
 			diff_content=$(git "${git_diff_plain[@]}" "${base_branch}...HEAD" -- "${scope_paths[@]}" 2>/dev/null || echo "")
 			diff_content+=$'\n'$(git "${git_diff_plain[@]}" HEAD -- "${scope_paths[@]}" 2>/dev/null || echo "")
 
@@ -209,10 +206,10 @@ if [[ "$mode" == "code" ]]; then
 				exit 0
 			fi
 		else
-			changeset_files=$(git diff --name-only "${base_branch}...HEAD" 2>/dev/null | rc_unquote_lines || echo "")
+			changeset_files=$(git diff --name-only --ignore-submodules=untracked "${base_branch}...HEAD" 2>/dev/null | rc_unquote_lines || echo "")
 			# Diffing the working tree against HEAD, not the index, is what
 			# includes staged changes: plain `git diff` saw unstaged edits only.
-			changeset_files+=$'\n'$(git diff --name-only HEAD 2>/dev/null | rc_unquote_lines || echo "")
+			changeset_files+=$'\n'$(git diff --name-only HEAD --ignore-submodules=untracked 2>/dev/null | rc_unquote_lines || echo "")
 			diff_content=$(git "${git_diff_plain[@]}" "${base_branch}...HEAD" 2>/dev/null || echo "")
 			diff_content+=$'\n'$(git "${git_diff_plain[@]}" HEAD 2>/dev/null || echo "")
 		fi
@@ -259,7 +256,7 @@ if [[ "$mode" == "code" ]]; then
 	changeset_files=$(echo "$changeset_files" | grep -v '^$' | sort -u || echo "")
 
 	if [[ -z "$changeset_files" ]]; then
-		json_output "empty" "No changes to review. Changeset is empty."
+		json_output "empty" "No changes to review. Changeset is empty. To review files whether or not they changed, name them with --scope paths, or use --scope all."
 		exit 0
 	fi
 
@@ -328,12 +325,12 @@ else
 		# Changed spec files only
 		local_range="${input_value:-${base_branch}...HEAD}"
 		require_resolvable_range "$local_range"
-		changed=$(git diff --name-only "$local_range" -- 2>/dev/null | rc_unquote_lines || echo "")
+		changed=$(git diff --name-only --ignore-submodules=untracked "$local_range" -- 2>/dev/null | rc_unquote_lines || echo "")
 		diff_content=$(git "${git_diff_plain[@]}" "$local_range" -- 2>/dev/null || echo "")
 		if [[ -z "$input_value" ]]; then
 			# `--scope changed` promises staged and unstaged work too, as in
 			# code mode.
-			changed+=$'\n'$(git diff --name-only HEAD 2>/dev/null | rc_unquote_lines || echo "")
+			changed+=$'\n'$(git diff --name-only HEAD --ignore-submodules=untracked 2>/dev/null | rc_unquote_lines || echo "")
 			diff_content+=$'\n'$(git "${git_diff_plain[@]}" HEAD 2>/dev/null || echo "")
 		fi
 		while IFS= read -r file; do

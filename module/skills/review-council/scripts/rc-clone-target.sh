@@ -82,15 +82,127 @@ emit() { # status message
 	json_output "$1" "$2" "$payload"
 }
 
-# <name> <default> — the integer in environment variable <name>, else <default>.
-# Base 10 is forced: a leading zero would otherwise read as octal.
-cap_from_env() {
-	local value="${!1:-}"
-	if [[ "$value" =~ ^[0-9]{1,18}$ ]]; then
-		echo "$((10#$value))"
+# <cause> <next step> — stop the run: the target is not materialized, and the
+# review reads the diff alone. Both parts are required, so no refusal can leave
+# the user with nothing to do about it. Preparation splits the message on the
+# words between them.
+skip() {
+	review_root="."
+	emit "skip" "${1%.}; reviewing from diff only. ${2:?a refusal must say what to do next}"
+	exit 0
+}
+
+# <command...> — run it, keeping its output in api_out, its stderr in api_err
+# and its status in api_status, which is also returned.
+capture() {
+	local err_file
+	api_out="" api_err="" api_status=0
+	err_file=$(mktemp) || {
+		api_err="no temporary file could be created: no space left on device, or TMPDIR is not writable"
+		api_status=1
+		return 1
+	}
+	api_out=$("$@" 2>"$err_file") || api_status=$?
+	api_err=$(<"$err_file")
+	rm -f "$err_file"
+	return "$api_status"
+}
+
+# <what failed> <command> <seconds> — refuse because a forge call failed, with
+# what api_status and api_err say about it and the advice for that.
+skip_api() {
+	local why next_step
+	why=$(rc_why_failed "$2" "$api_status" "$3" "$api_err")
+	next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_retry")
+	skip "$1: ${why}" "$next_step"
+}
+
+# <var> <cap> [<needed>] — sets `remedy` to the sentence a cap's skip message
+# ends with: what to set, and to what, for the next run to materialize the
+# target. <needed> is the size or count the target was measured at, when the
+# check knows it; a check that stops reading one past its cap knows only that
+# the cap is too low.
+cap_remedy() {
+	if [[ -n "${3:-}" ]]; then
+		remedy="Set $1 to $3 or more and re-run the review to read it from a clone."
 	else
-		echo "$2"
+		remedy="Set $1 above $2 and re-run the review to read it from a clone."
 	fi
+}
+
+# <commit> — stop the run, with a skip, unless GitHub can say that <commit>'s
+# files fit in REVIEW_COUNCIL_CHECKOUT_MAX_BYTES once checked out. Asked of the
+# tree API, which lists every file with its size, so nothing is downloaded. The
+# pull request's author decides this size, and the repository's own says nothing
+# about it: one compressible blob at thousands of paths is small to fetch.
+#
+# Every entry is charged in whole 4 KiB blocks, directories and empty files
+# included, so a tree of countless tiny files is bounded as well.
+#
+# GitHub cuts a long list short (about 60,000 entries, or 7 MB). Such a tree is
+# walked one directory at a time. The walk ends once the total is over the cap,
+# or after 100 requests or 120 seconds. A size that cannot be had is refused:
+# the author could otherwise get past the cap by building a tree that is hard
+# to measure.
+require_checkout_fits() {
+	local max total=0 requests=0 deadline=$((SECONDS + 120)) sha json bytes answer="" recursive subtrees
+	local -a queue=("$1")
+	# shellcheck disable=SC2016 # $n is jq's.
+	local bytes_jq='[.tree[] | ((((.size // 0) / 4096) | ceil) as $n | if $n < 1 then 1 else $n end) * 4096] | add // 0'
+	max=$(cap_from_env REVIEW_COUNCIL_CHECKOUT_MAX_BYTES 2147483648)
+	while [[ ${#queue[@]} -gt 0 && -z "$answer" ]]; do
+		sha="${queue[0]}"
+		queue=("${queue[@]:1}")
+		for recursive in "?recursive=1" ""; do
+			if ((requests >= 100 || SECONDS >= deadline)); then
+				answer="too_many"
+				break
+			fi
+			requests=$((requests + 1))
+			if ! capture rc_timeout 30 "${no_prompt[@]}" gh api --hostname github.com \
+				"repos/${owner}/${repo}/git/trees/${sha}${recursive}"; then
+				answer="failed"
+				break
+			fi
+			json="$api_out"
+			if ! bytes=$(jq -er "$bytes_jq" <<<"$json" 2>/dev/null) || [[ ! "$bytes" =~ ^[0-9]{1,17}$ ]]; then
+				answer="unknown"
+				break
+			fi
+			# A list cut short still proves the cap exceeded, if its part does.
+			if ((total + bytes > max)); then
+				answer="over"
+				break
+			fi
+			if jq -e '.truncated == false' <<<"$json" >/dev/null 2>&1; then
+				total=$((total + bytes))
+				if [[ -z "$recursive" ]]; then
+					subtrees=$(jq -r '.tree[] | select(.type == "tree") | .sha' <<<"$json")
+					[[ -z "$subtrees" ]] || mapfile -t -O "${#queue[@]}" queue <<<"$subtrees"
+				fi
+				break
+			elif [[ -z "$recursive" ]]; then
+				answer="too_many"
+			fi
+		done
+	done
+	[[ -n "$answer" ]] || return 0
+	review_root="."
+	case "$answer" in
+	over)
+		cap_remedy REVIEW_COUNCIL_CHECKOUT_MAX_BYTES "$max"
+		skip "The files of ${head_label} take more than REVIEW_COUNCIL_CHECKOUT_MAX_BYTES (${max} bytes) once checked out" "$remedy"
+		;;
+	too_many)
+		skip "${head_label} holds too many files for GitHub to report their total size" "$next_local"
+		;;
+	failed)
+		skip_api "GitHub did not report the size of the files of ${head_label}" "gh api" 30
+		;;
+	*)
+		skip "GitHub's list of the files of ${head_label} could not be read" "$next_retry"
+		;;
+	esac
 }
 
 # <dir> — remove a tree an archive may have left with read-only directories,
@@ -166,15 +278,27 @@ elif [[ ! "$owner" =~ ^[a-zA-Z0-9._-]+$ ]] || [[ ! "$repo" =~ ^[a-zA-Z0-9._-]+$ 
 	ids_ok=false
 fi
 if [[ "$ids_ok" != true ]] || [[ ! "$pr" =~ ^[0-9]+$ ]]; then
-	review_root="."
-	emit "skip" "Invalid or missing owner/repo/pr; reviewing from diff only."
-	exit 0
+	skip "Invalid or missing owner/repo/pr" "Pass --owner, --repo and a numeric --pr."
 fi
 if [[ -n "$head_sha" ]] && [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
-	review_root="."
-	emit "skip" "--head-sha is not a 40-hex commit id; reviewing from diff only."
-	exit 0
+	skip "--head-sha is not a 40-hex commit id" "Pass the full commit id, or leave --head-sha out."
 fi
+
+# What to do next, for the causes several refusals share. The review reads a
+# checkout of the head in place, without any of the steps below, so that is the
+# way round a refusal nothing here can lift.
+case "$forge" in
+gitlab)
+	next_cli="glab"
+	next_local="glab mr checkout ${pr}"
+	;;
+*)
+	next_cli="gh"
+	next_local="gh pr checkout ${pr}"
+	;;
+esac
+next_local="To have its files reviewed too, run '${next_local}' in a clone of ${owner}/${repo} and re-run the review there."
+next_retry="Re-run the review. If it stops here again, check the network and your login ('${next_cli} auth status')."
 
 # A GitHub pull request's head is fetched from pull/N/head on the base
 # repository, so pull requests from forks resolve too. A GitLab merge request
@@ -192,9 +316,7 @@ gitlab)
 	head_label="merge request ${pr}"
 	;;
 *)
-	review_root="."
-	emit "skip" "Cloning not implemented for forge '${forge}'; reviewing from diff only."
-	exit 0
+	skip "Cloning not implemented for forge '${forge}'" "$next_local"
 	;;
 esac
 
@@ -229,9 +351,7 @@ if [[ -n "$url" ]]; then
 		url_path="${url_path%.git}"
 	fi
 	if [[ "${url_path,,}" != "${owner,,}/${repo,,}" ]]; then
-		review_root="."
-		emit "skip" "--url does not name ${owner}/${repo}; reviewing from diff only."
-		exit 0
+		skip "--url does not name ${owner}/${repo}" "Pass the URL of the repository that --owner and --repo name."
 	fi
 fi
 
@@ -315,11 +435,11 @@ fi
 # release filed under the `-` key are never named again, so the LRU prune
 # below ages them out.
 dest="${cache_root}/${host_slug}+${owner//\//+}+${repo}"
+next_archive="Check the free space of ${cache_root}, delete ${dest} if it exists, and re-run the review to download it again."
 
+next_cache="Check the permissions and free space of ${cache_root}, then re-run the review."
 mkdir -p "$cache_root" 2>/dev/null || {
-	review_root="."
-	emit "skip" "Cannot create clone cache; reviewing from diff only."
-	exit 0
+	skip "Cannot create clone cache" "$next_cache"
 }
 
 if [[ "$forge" == "gitlab" ]]; then
@@ -338,14 +458,10 @@ if [[ "$forge" == "gitlab" ]]; then
 	# read as a hostname cannot be addressed at all.
 	gl_host="${target_host,,}"
 	if [[ ! "$gl_host" =~ ^[a-z0-9][a-z0-9.-]*$ ]]; then
-		review_root="."
-		emit "skip" "'${url}' names no GitLab host glab can address (a port is not supported); reviewing from diff only."
-		exit 0
+		skip "'${url}' names no GitLab host glab can address (a port is not supported)" "Configure glab's api_host for that host, and use its URL without the port."
 	fi
 	if ! rc_forge_glab_admits "$gl_host" "$owner" "$repo"; then
-		review_root="."
-		emit "skip" "${RC_FORGE_GL_GATE[$gl_host]} Reviewing from diff only."
-		exit 0
+		skip "${RC_FORGE_GL_GATE[$gl_host]}" "Then re-run the review."
 	fi
 	# owner/repo are gated segments, so `/` is the only character to encode.
 	project_api="projects/${owner//\//%2F}%2F${repo}"
@@ -354,18 +470,12 @@ if [[ "$forge" == "gitlab" ]]; then
 	# directory and goes into the archive request, so it must be exactly a
 	# commit id: anything else is refused, not cleaned up.
 	if [[ -z "$head_sha" ]]; then
-		if ! mr_json=$(rc_forge_glab 30 "$gl_host" api --hostname "$gl_host" \
-			"${project_api}/merge_requests/${pr}" 2>/dev/null); then
-			review_root="."
-			emit "skip" "Lookup of ${head_label} on ${gl_host} failed; reviewing from diff only."
-			exit 0
-		fi
-		head_sha=$(jq -r '.sha // empty' <<<"$mr_json" 2>/dev/null || echo "")
+		capture rc_forge_glab 30 "$gl_host" api --hostname "$gl_host" "${project_api}/merge_requests/${pr}" ||
+			skip_api "Lookup of ${head_label} on ${gl_host} failed" "glab api" 30
+		head_sha=$(jq -r '.sha // empty' <<<"$api_out" 2>/dev/null || echo "")
 	fi
 	if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
-		review_root="."
-		emit "skip" "Merge request ${pr} on ${gl_host} reported no 40-hex head sha; reviewing from diff only."
-		exit 0
+		skip "Merge request ${pr} on ${gl_host} reported no 40-hex head sha" "$next_retry"
 	fi
 
 	# --- What is cached, and what each run gets ---
@@ -392,42 +502,34 @@ if [[ "$forge" == "gitlab" ]]; then
 	max_bytes=$(cap_from_env REVIEW_COUNCIL_ARCHIVE_MAX_BYTES 209715200)
 	max_unpacked=$(cap_from_env REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES 2147483648)
 	max_entries=$(cap_from_env REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES 200000)
-	max_changed=$(cap_from_env REVIEW_COUNCIL_MAX_CHANGED_FILES 300)
+	max_changed=$(cap_from_env REVIEW_COUNCIL_MAX_CHANGED_FILES 500)
 	archive="$dest/${head_sha}.tar.gz"
 	# Removed on every exit until it is handed over: first the download
 	# directory, then this run's tree.
 	work=""
 	trap '[[ -z "$work" ]] || rm_tree "$work"' EXIT
-	cached=false downloaded=false
+	cached=false
 	[[ -f "$archive" && ! -L "$archive" ]] && cached=true
 	if [[ "$cached" != true ]]; then
 		# A hidden directory under the cache root, so the archive is renamed
 		# into the entry on one filesystem and the LRU's `*/` never lists it.
 		if ! work=$(mktemp -d "${cache_root}/.archive.XXXXXX" 2>/dev/null); then
 			work=""
-			review_root="."
-			emit "skip" "Cannot create a download directory in the clone cache; reviewing from diff only."
-			exit 0
+			skip "Cannot create a download directory in the clone cache" "$next_cache"
 		fi
 		archive="$work/archive.tar.gz"
-		if rc_forge_glab 120 "$gl_host" api --hostname "$gl_host" \
-			"${project_api}/repository/archive.tar.gz?sha=${head_sha}" 2>/dev/null |
-			head -c "$((max_bytes + 1))" >"$archive"; then
-			downloaded=true
-		else
-			downloaded=false
-		fi
+		api_status=0
+		api_err=$({ rc_forge_glab 120 "$gl_host" api --hostname "$gl_host" \
+			"${project_api}/repository/archive.tar.gz?sha=${head_sha}" 2>&3 |
+			head -c "$((max_bytes + 1))" >"$archive"; } 3>&1) || api_status=$?
 	fi
 	archive_bytes=$(wc -c <"$archive")
 	if ((${archive_bytes//[^0-9]/} > max_bytes)); then
-		review_root="."
-		emit "skip" "The archive of ${head_label} is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (${max_bytes} bytes); reviewing from diff only."
-		exit 0
+		cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_BYTES "$max_bytes"
+		skip "The archive of ${head_label} is larger than REVIEW_COUNCIL_ARCHIVE_MAX_BYTES (${max_bytes} bytes)" "$remedy"
 	fi
-	if [[ "$cached" != true && "$downloaded" != true ]]; then
-		review_root="."
-		emit "skip" "Download of the archive of ${head_label} failed; reviewing from diff only."
-		exit 0
+	if [[ "$cached" != true && "$api_status" -ne 0 ]]; then
+		skip_api "Download of the archive of ${head_label} failed" "glab api" 120
 	fi
 	# The member list is streamed, never held: a listing of long paths runs to
 	# gigabytes. awk stops at the first member that is absolute or has a `..`
@@ -448,21 +550,16 @@ if [[ "$forge" == "gitlab" ]]; then
 	fi
 	case "$listing" in
 	unsafe)
-		review_root="."
-		emit "skip" "The archive of ${head_label} names a path outside its tree; refusing it and reviewing from diff only."
-		exit 0
+		skip "The archive of ${head_label} names a path outside its tree, so it is refused" "$next_local"
 		;;
 	entries)
-		review_root="."
-		emit "skip" "The archive of ${head_label} holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (${max_entries}) entries; reviewing from diff only."
-		exit 0
+		cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES "$max_entries"
+		skip "The archive of ${head_label} holds more than REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES (${max_entries}) entries" "$remedy"
 		;;
 	ok) [[ "$listed" == true ]] ;;
 	*) false ;;
 	esac || {
-		review_root="."
-		emit "skip" "The archive of ${head_label} could not be read; reviewing from diff only."
-		exit 0
+		skip "The archive of ${head_label} could not be read" "$next_archive"
 	}
 	if unpacked=$(rc_timeout 120 tar -xzOf "$archive" 2>/dev/null | head -c "$((max_unpacked + 1))" | wc -c); then
 		measured=true
@@ -471,14 +568,11 @@ if [[ "$forge" == "gitlab" ]]; then
 	fi
 	unpacked="${unpacked//[^0-9]/}"
 	if ((${unpacked:-0} > max_unpacked)); then
-		review_root="."
-		emit "skip" "The archive of ${head_label} unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes); reviewing from diff only."
-		exit 0
+		cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES "$max_unpacked"
+		skip "The archive of ${head_label} unpacks to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes)" "$remedy"
 	fi
 	if [[ "$measured" != true ]]; then
-		review_root="."
-		emit "skip" "The archive of ${head_label} could not be read; reviewing from diff only."
-		exit 0
+		skip "The archive of ${head_label} could not be read" "$next_archive"
 	fi
 	# A validated download replaces the whole entry: an archive at an older
 	# sha, or a tree or clone left by an earlier layout of this cache.
@@ -486,9 +580,7 @@ if [[ "$forge" == "gitlab" ]]; then
 		rm_tree "$dest"
 		if [[ -e "$dest" ]] || ! mkdir "$dest" 2>/dev/null ||
 			! mv "$archive" "$dest/${head_sha}.tar.gz" 2>/dev/null; then
-			review_root="."
-			emit "skip" "Cannot store the archive of ${owner}/${repo} in the clone cache; reviewing from diff only."
-			exit 0
+			skip "Cannot store the archive of ${owner}/${repo} in the clone cache" "$next_cache"
 		fi
 		archive="$dest/${head_sha}.tar.gz"
 		rm_tree "$work"
@@ -499,9 +591,7 @@ if [[ "$forge" == "gitlab" ]]; then
 	if ! mkdir -p "${cache_root}/.runs" 2>/dev/null ||
 		! work=$(mktemp -d "${cache_root}/.runs/${dest##*/}.XXXXXX" 2>/dev/null); then
 		work=""
-		review_root="."
-		emit "skip" "Cannot create a review tree in the clone cache; reviewing from diff only."
-		exit 0
+		skip "Cannot create a review tree in the clone cache" "$next_cache"
 	fi
 	run_tree="$work"
 	# GitLab wraps the tree in one `<repo>-<sha>-<sha>/` directory, which
@@ -512,9 +602,7 @@ if [[ "$forge" == "gitlab" ]]; then
 	# and both refuse a hard link whose target leaves the directory.
 	if ! rc_timeout 120 tar -xzf "$archive" -C "$run_tree" --strip-components=1 \
 		--no-same-owner --no-same-permissions >/dev/null 2>&1; then
-		review_root="."
-		emit "skip" "The archive of ${head_label} could not be read; reviewing from diff only."
-		exit 0
+		skip "The archive of ${head_label} could not be read" "$next_archive"
 	fi
 
 	# Anything that is not a regular file or a directory goes: a committed
@@ -527,9 +615,7 @@ if [[ "$forge" == "gitlab" ]]; then
 		! remove_special "$run_tree" ||
 		! remaining=$(count_special "$run_tree") || [[ "$remaining" != "0" ]]; then
 		special_files_removed=""
-		review_root="."
-		emit "skip" "Could not remove the links and special files from the archive of ${head_label}; reviewing from diff only."
-		exit 0
+		skip "Could not remove the links and special files from the archive of ${head_label}" "$next_cache"
 	fi
 
 	# `git archive`, which GitLab builds the archive with, honours the
@@ -545,32 +631,30 @@ if [[ "$forge" == "gitlab" ]]; then
 	# A deleted file is absent at the head and a submodule bump (mode 160000)
 	# is not a file, so neither is fetched. Every listed path is validated as
 	# the archive members are, and the list is capped.
-	if ! diff_pages=$(rc_forge_glab 60 "$gl_host" api --hostname "$gl_host" --paginate \
-		"${project_api}/merge_requests/${pr}/diffs?per_page=100" 2>/dev/null) ||
-		! changed_json=$(jq -sc '
+	capture rc_forge_glab 60 "$gl_host" api --hostname "$gl_host" --paginate \
+		"${project_api}/merge_requests/${pr}/diffs?per_page=100" ||
+		skip_api "Listing the changed files of ${head_label} failed" "glab api" 60
+	if ! changed_json=$(jq -sc '
 			if length > 0 and all(.[]; type == "array") then
 				[(add // [])[] | select(.deleted_file != true and .b_mode != "160000") | .new_path]
-			else error("not a listing") end' <<<"$diff_pages" 2>/dev/null); then
-		review_root="."
-		emit "skip" "Listing the changed files of ${head_label} failed; reviewing from diff only."
-		exit 0
+			else error("not a listing") end' <<<"$api_out" 2>/dev/null); then
+		skip "GitLab's list of the changed files of ${head_label} could not be read" "$next_retry"
 	fi
 	if ! jq -e 'all(.[]; type == "string" and (test("[[:cntrl:]]") | not)
 		and (startswith("/") | not)
 		and all(split("/")[]; . != "" and . != "." and . != ".."))' <<<"$changed_json" >/dev/null 2>&1; then
-		review_root="."
-		emit "skip" "${head_label^} lists an unsafe changed path; refusing it and reviewing from diff only."
-		exit 0
+		skip "${head_label^} lists an unsafe changed path, so it is refused" "$next_local"
 	fi
 	changed_count=$(jq length <<<"$changed_json")
 	if ((changed_count > max_changed)); then
-		review_root="."
-		emit "skip" "${head_label^} changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (${max_changed}) files; reviewing from diff only."
-		exit 0
+		cap_remedy REVIEW_COUNCIL_MAX_CHANGED_FILES "$max_changed" "$changed_count"
+		skip "${head_label^} changes more than REVIEW_COUNCIL_MAX_CHANGED_FILES (${max_changed}) files" "$remedy"
 	fi
 	# The changed files share the unpacked cap with the archive.
 	budget=$((max_unpacked - ${unpacked:-0}))
 	changed_paths=$(jq -r '.[]' <<<"$changed_json")
+	# A failure names its path on stderr only. The skip message is relayed to the
+	# user as this tool's own words, and a file name is the author's.
 	while IFS= read -r path; do
 		[[ -n "$path" ]] || continue
 		# Every directory on the way must be a real directory and the file
@@ -582,47 +666,72 @@ if [[ "$forge" == "gitlab" ]]; then
 			target="$target/${parts[$k]}"
 			if [[ -L "$target" ]] || { [[ $k -lt $((${#parts[@]} - 1)) ]] && [[ -e "$target" && ! -d "$target" ]]; } ||
 				{ [[ $k -eq $((${#parts[@]} - 1)) ]] && [[ -d "$target" ]]; }; then
-				review_root="."
-				emit "skip" "Changed file ${path} of ${head_label} collides with the archive's tree; reviewing from diff only."
-				exit 0
+				echo "rc-clone-target: ${path} collides with the archive's tree" >&2
+				skip "A changed file of ${head_label} collides with the archive's tree" "$next_local"
 			fi
 		done
 		path_enc=$(jq -rn --arg p "$path" '$p | @uri')
 		# The blob is staged beside the tree, never inside it, and bounded
 		# like the archive: one byte past what is left of the budget.
-		if rc_forge_glab 30 "$gl_host" api --hostname "$gl_host" \
-			"${project_api}/repository/files/${path_enc}/raw?ref=${head_sha}" 2>/dev/null |
-			head -c "$((budget + 1))" >"${run_tree}.blob"; then
-			fetched=true
-		else
-			fetched=false
-		fi
+		api_status=0
+		api_err=$({ rc_forge_glab 30 "$gl_host" api --hostname "$gl_host" \
+			"${project_api}/repository/files/${path_enc}/raw?ref=${head_sha}" 2>&3 |
+			head -c "$((budget + 1))" >"${run_tree}.blob"; } 3>&1) || api_status=$?
 		blob_bytes=$(wc -c <"${run_tree}.blob")
 		blob_bytes="${blob_bytes//[^0-9]/}"
 		if ((blob_bytes > budget)); then
 			rm -f "${run_tree}.blob"
-			review_root="."
-			emit "skip" "The archive and changed files of ${head_label} unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes); reviewing from diff only."
-			exit 0
+			cap_remedy REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES "$max_unpacked"
+			skip "The archive and changed files of ${head_label} unpack to more than REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES (${max_unpacked} bytes)" "$remedy"
 		fi
 		budget=$((budget - blob_bytes))
-		if [[ "$fetched" != true ]] || ! mkdir -p "${target%/*}" || ! mv -f "${run_tree}.blob" "$target"; then
+		if [[ "$api_status" -ne 0 ]]; then
 			rm -f "${run_tree}.blob"
-			review_root="."
-			emit "skip" "Fetching changed file ${path} of ${head_label} failed; reviewing from diff only."
-			exit 0
+			echo "rc-clone-target: fetching ${path} failed: ${api_err}" >&2
+			# glab's words hold the path, so they choose the advice only.
+			why=$(rc_why_failed "glab api" "$api_status" 30 "$api_err")
+			next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_retry")
+			why=$(rc_why_failed "glab api" "$api_status" 30 "")
+			skip "Fetching a changed file of ${head_label} failed: ${why}" "$next_step"
+		fi
+		if ! mkdir -p "${target%/*}" || ! mv -f "${run_tree}.blob" "$target"; then
+			rm -f "${run_tree}.blob"
+			skip "Writing a changed file of ${head_label} failed" "$next_cache"
 		fi
 	done <<<"$changed_paths"
 
 	if ! extracted=$(ls -A "$run_tree") || [[ -z "$extracted" ]]; then
-		review_root="."
-		emit "skip" "The archive of ${head_label} holds no files; reviewing from diff only."
-		exit 0
+		skip "The archive of ${head_label} holds no files" "$next_local"
 	fi
 	work=""
 	review_root="$run_tree"
 	ok_message="Materialized ${owner}/${repo} at ${head_label} (${head_sha}) from its archive into a tree for this run, changed files fetched exactly; removed ${special_files_removed} link(s) or special file(s)."
 else
+	# A blobless clone still downloads every commit and tree in the history, and
+	# the run's worktree every file at the head, so a large repository could
+	# fill the disk. GitHub reports a repository's size, in KB, before anything
+	# is downloaded: over the cap, nothing is cloned. Asked before a cached
+	# entry is reused too, since the worktree is checked out either way. Only
+	# github.com is asked, as only it is cloned with gh, and it is named: gh
+	# would otherwise ask its default host, which GH_HOST can move, and that
+	# answer would describe another repository. An unknown size (a failed call,
+	# or an answer that is not a size) is not refused: a lost API call would
+	# cost the review its clone, and the count caps below still bound the cache.
+	# The size is the base repository's, compressed; what the head unpacks to is
+	# measured separately, by require_checkout_fits.
+	max_clone=$(cap_from_env REVIEW_COUNCIL_CLONE_MAX_BYTES 2147483648)
+	if [[ "$forge" == "github" ]] && [[ "$target_host" == "github.com" ]] && command -v gh >/dev/null 2>&1; then
+		repo_kb=$(rc_timeout 30 "${no_prompt[@]}" gh api --hostname github.com "repos/${owner}/${repo}" --jq .size 2>/dev/null) || repo_kb=""
+		if [[ "$repo_kb" =~ ^[0-9]{1,15}$ ]] && ((10#$repo_kb * 1024 > max_clone)); then
+			review_root="."
+			repo_bytes=$((10#$repo_kb * 1024))
+			cap_remedy REVIEW_COUNCIL_CLONE_MAX_BYTES "$max_clone" "$repo_bytes"
+			skip "${owner}/${repo} is ${repo_bytes} bytes on GitHub, more than REVIEW_COUNCIL_CLONE_MAX_BYTES (${max_clone} bytes)" "$remedy"
+		fi
+		# Before the clone when the head is known, as it is whenever
+		# preparation calls; the tree is then pinned to it below.
+		[[ -z "$head_sha" ]] || require_checkout_fits "$head_sha"
+	fi
 	clone_ok=false
 	# A clone is reused only if its origin is the repository asked for. The key
 	# above keeps distinct projects apart, but an entry may predate it, or have
@@ -650,6 +759,8 @@ else
 		fi
 	fi
 	if [[ "$clone_ok" != true ]]; then
+		clone_status=0
+		clone_err=""
 		# Prefer gh (auth); flags after -- are passed to git clone.
 		# `gh repo clone OWNER/REPO` resolves against gh's own default host, so on
 		# any other host it would clone a same-named repository from github.com
@@ -657,31 +768,33 @@ else
 		# which honours the URL and the operator's credential helper. So does every
 		# other forge: gh can only ever name a GitHub repository.
 		if [[ "$forge" == "github" ]] && [[ "$target_host" == "github.com" ]] && command -v gh >/dev/null 2>&1; then
-			if rc_timeout 120 "${no_prompt[@]}" gh repo clone "${owner}/${repo}" "$dest" -- --filter=blob:none --no-checkout >/dev/null 2>&1; then
-				clone_ok=true
-			fi
+			clone_status=0
+			clone_err=$(rc_timeout 120 "${no_prompt[@]}" gh repo clone "${owner}/${repo}" "$dest" -- --filter=blob:none --no-checkout 2>&1 >/dev/null) || clone_status=$?
+			[[ "$clone_status" -ne 0 ]] || clone_ok=true
 		fi
 		# Plain blobless partial clone. Clear any partial dest a failed gh clone
 		# may have left behind, or this clone aborts with "destination exists".
-		if [[ "$clone_ok" != true ]]; then
+		# Not after a timeout: it is the same transfer, and would only take as
+		# long again to fail.
+		if [[ "$clone_ok" != true && "$clone_status" -ne 124 ]]; then
 			rm -rf "$dest" 2>/dev/null
-			if rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git clone --filter=blob:none --no-checkout -- "$clone_url" "$dest" >/dev/null 2>&1; then
-				clone_ok=true
-			fi
+			clone_status=0
+			clone_err=$(rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git clone --filter=blob:none --no-checkout -- "$clone_url" "$dest" 2>&1 >/dev/null) || clone_status=$?
+			[[ "$clone_status" -ne 0 ]] || clone_ok=true
 		fi
 		# Shallow fallback.
 		if [[ "$clone_ok" != true ]]; then
 			rm -rf "$dest" 2>/dev/null
-			if rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git clone --depth 50 -- "$clone_url" "$dest" >/dev/null 2>&1; then
-				clone_ok=true
-			fi
+			clone_status=0
+			clone_err=$(rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git clone --depth 50 -- "$clone_url" "$dest" 2>&1 >/dev/null) || clone_status=$?
+			[[ "$clone_status" -ne 0 ]] || clone_ok=true
 		fi
 	fi
 
 	if [[ "$clone_ok" != true ]]; then
-		review_root="."
-		emit "skip" "Clone of ${owner}/${repo} failed; reviewing from diff only."
-		exit 0
+		why=$(rc_why_failed "git clone" "$clone_status" 120 "$clone_err")
+		next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_local")
+		skip "Clone of ${owner}/${repo} failed: ${why}" "$next_step"
 	fi
 
 	# --- What is shared, and what each run gets ---
@@ -698,24 +811,26 @@ else
 	# Two runs fetching into one clone at once can still fail on a ref lock;
 	# that is a failed fetch like any other, and falls back to the diff.
 	pr_ref="refs/review-council/pr-${pr}"
-	if ! rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" fetch origin "+${head_ref}:${pr_ref}" >/dev/null 2>&1; then
-		review_root="."
-		emit "skip" "Fetch of ${head_label} failed; reviewing from diff only."
-		exit 0
+	fetch_status=0
+	fetch_err=$(rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" fetch origin "+${head_ref}:${pr_ref}" 2>&1 >/dev/null) || fetch_status=$?
+	if [[ "$fetch_status" -ne 0 ]]; then
+		why=$(rc_why_failed "git fetch" "$fetch_status" 120 "$fetch_err")
+		next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_local")
+		skip "Fetch of ${head_label} failed: ${why}" "$next_step"
 	fi
 	# Preparation's --head-sha is the head the diff was read at, so the tree is
 	# pinned to it; the fetched ref may already have moved past it.
 	if [[ -n "$head_sha" ]]; then
 		if ! git -C "$dest" cat-file -e "${head_sha}^{commit}" >/dev/null 2>&1; then
-			review_root="."
-			emit "skip" "Head commit ${head_sha} of ${head_label} is not in the fetched history; reviewing from diff only."
-			exit 0
+			skip "Head commit ${head_sha} of ${head_label} is not in the fetched history" "Re-run the review: the pull request has probably been pushed to since."
 		fi
 		head_commit="$head_sha"
 	elif ! head_commit=$(git -C "$dest" rev-parse --verify -q "${pr_ref}^{commit}" 2>/dev/null); then
-		review_root="."
-		emit "skip" "Fetch of ${head_label} left no commit to review; reviewing from diff only."
-		exit 0
+		skip "Fetch of ${head_label} left no commit to review" "$next_retry"
+	fi
+	if [[ -z "$head_sha" ]] && [[ "$forge" == "github" ]] && [[ "$target_host" == "github.com" ]] &&
+		command -v gh >/dev/null 2>&1; then
+		require_checkout_fits "$head_commit"
 	fi
 	# A committed symlink is the author's to aim, at /etc/passwd or a
 	# credentials file, and every reviewer reads this tree as repository
@@ -724,9 +839,16 @@ else
 	# behind it is reachable. The setting goes in the cache clone's own config,
 	# never the operator's, and every worktree of the clone reads it there.
 	if ! git -C "$dest" config core.symlinks false >/dev/null 2>&1; then
-		review_root="."
-		emit "skip" "Could not make the symlinks in the ${owner}/${repo} cache inert; reviewing from diff only."
-		exit 0
+		skip "Could not make the symlinks in the ${owner}/${repo} cache inert" "$next_cache"
+	fi
+	# Files are written byte for byte as committed. The author's .gitattributes
+	# could otherwise make them grow past the size measured above: a Git LFS
+	# pointer into the file it names, `$Id$` into fifty characters, UTF-8 into
+	# UTF-32. The clone's own attributes file outranks every one in the tree.
+	# (`-working-tree-encoding` is an error to git, hence the `!`.)
+	if ! mkdir -p "$dest/.git/info" 2>/dev/null ||
+		! printf '* -text -ident -filter !working-tree-encoding\n' 2>/dev/null >"$dest/.git/info/attributes"; then
+		skip "Could not set the ${owner}/${repo} cache to check files out unchanged" "$next_cache"
 	fi
 	# The `github@` prefix names the forge, and `@` occurs in no GitLab tree
 	# name (a host slug, gated segments and `+`), so the prune below can tell a
@@ -735,21 +857,24 @@ else
 	if ! mkdir -p "${cache_root}/.runs" 2>/dev/null ||
 		! run_tree=$(mktemp -d "${cache_root}/.runs/github@${dest##*/}.XXXXXX" 2>/dev/null); then
 		run_tree=""
-		review_root="."
-		emit "skip" "Cannot create a review tree in the clone cache; reviewing from diff only."
-		exit 0
+		skip "Cannot create a review tree in the clone cache" "$next_cache"
 	fi
 	# A blobless clone downloads the blobs it needs here. If the worktree cannot
 	# be populated, the tree is empty and every finding would be stripped
 	# FILE_NOT_FOUND (a false-clean review), so fall back to diff-only review
-	# instead of emitting a misleading "ok".
-	if ! "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" worktree add -q --detach "$run_tree" "$head_commit" >/dev/null 2>&1; then
+	# instead of emitting a misleading "ok". Longer than the clone's bound: this
+	# writes every file at the head, after downloading it. Git's own words choose
+	# the advice but stay out of the message: they can hold a file name, which
+	# is the author's to choose.
+	if ! capture rc_timeout 600 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" worktree add -q --detach "$run_tree" "$head_commit"; then
 		rm_tree "$run_tree"
 		git -C "$dest" worktree prune >/dev/null 2>&1 || true
 		run_tree=""
-		review_root="."
-		emit "skip" "Checkout of ${head_label} failed; reviewing from diff only."
-		exit 0
+		[[ -z "$api_err" ]] || echo "rc-clone-target: ${api_err}" >&2
+		why=$(rc_why_failed "git worktree add" "$api_status" 600 "$api_err")
+		next_step=$(rc_next_step "$forge" "$target_host" "$why" "Check the free space of ${cache_root} and re-run the review. ${next_local}")
+		why=$(rc_why_failed "git worktree add" "$api_status" 600 "")
+		skip "Checkout of ${head_label} failed: ${why}" "$next_step"
 	fi
 	review_root="$run_tree"
 	ok_message="Materialized ${owner}/${repo} at ${head_label} (${head_commit}) into a tree for this run."
@@ -768,9 +893,7 @@ if ! live_links=$(find "$review_root" -path "$review_root/.git" -prune -o -type 
 	if [[ "$forge" == "github" ]]; then
 		git -C "$dest" worktree prune >/dev/null 2>&1 || true
 	fi
-	review_root="."
-	emit "skip" "A symlink survived materializing ${head_label}; reviewing from diff only."
-	exit 0
+	skip "A symlink survived materializing ${head_label}" "$next_local"
 fi
 
 # Mark as most-recently-used for LRU.

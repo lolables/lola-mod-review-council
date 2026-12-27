@@ -380,6 +380,28 @@ assert_equals "$RC_CONTEXT_CHECK_LINES_MIN" "2" "the minimum context-check line 
 assert_equals "$RC_CONTEXT_LINE_MIN_BYTES/$RC_CONTEXT_LINE_MAX_BYTES" "12/200" "the quotable line bounds are defined"
 rm -f "$f"
 
+echo "Test: rc_next_step gives the advice that fits the cause"
+# <forge>|<reason>|<a phrase only the right advice has>
+while IFS='|' read -r ns_forge ns_reason ns_want; do
+	ns_got=$(rc_next_step "$ns_forge" "host.example" "$ns_reason" "OTHERWISE")
+	assert_match_count "$ns_got" "1" "$ns_forge: $ns_reason" -F "$ns_want"
+done <<'CASES'
+github|GraphQL: Could not resolve to a PullRequest with the number of 401. (repository.pullRequest)|Check the number
+github|GraphQL: Could not resolve to a PullRequest with the number of 4030. (repository.pullRequest)|Check the number
+github|fatal: something odd in acme/widgets-401|OTHERWISE
+github|fatal: something odd about 404 files|OTHERWISE
+github|HTTP 401: Bad credentials (https://api.github.com/graphql)|gh auth login --hostname host.example
+github|HTTP 403: API rate limit exceeded for user ID 1|rate limit to reset
+github|HTTP 403: Resource not accessible|must have access
+github|gh: Not Found (HTTP 404)|must have access
+github|fatal: unable to access 'https://github.com/a/b/': Could not resolve host: github.com|network connection
+github|timed out after 120 seconds|network connection
+github|fatal: write error: No space left on device|Free some disk space
+gitlab|glab: 401 Unauthorized (HTTP 401)|glab auth login --hostname host.example
+gitlab|404 Not Found|glab auth status
+gitlab|glab api exited 1|OTHERWISE
+CASES
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

@@ -2332,6 +2332,13 @@ check_mutation "RC-357 a repeat is accepted while other lines are free" \
 	's/if free_line_left "\$vd" "\$round"; then/if false; then/' \
 	test-rc-extract-verdict.sh
 
+# An issue URL's owner and repository were dropped, so its number was fetched
+# from the reviewed repository: a different issue, shown as the linked one.
+check_mutation "RC-358 a foreign issue URL is read from this repository" \
+	lib/prepare-context.sh \
+	's/^\([[:space:]]*\)if \[\[ "\${issue_repo,,}" == "\${reviewed_repo,,}" \]\]; then$/\1if true; then/' \
+	test-rc-prepare-conversation.sh
+
 total=$((caught + missed + broken + applied))
 echo ""
 echo "========================================"

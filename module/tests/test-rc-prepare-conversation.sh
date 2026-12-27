@@ -861,6 +861,66 @@ fi
 rm -rf "$work" "$bindir" ${sess:+"$sess"}
 
 echo ""
+echo "Test: an issue URL is read only from the repository under review (RC-358)"
+# openvox#97 linked openvox-agent#66; the owner and repository were dropped and
+# openvox's own #66, about something else, reached every reviewer as the linked
+# issue. A foreign issue is named but not fetched: the pull request's author
+# picks the URL, and fetching it with the operator's credentials could carry a
+# private issue into a public comment.
+#
+# run_linked <pr body>: prepares a review whose fake gh logs every issue view.
+run_linked() {
+	work=$(mktemp -d)
+	bindir=$(mktemp -d)
+	jq -n --arg b "$1" '{number:7,title:"t",body:$b,baseRefName:"main",headRefName:"feature-head",
+		url:"https://github.com/acme/widgets/pull/7",state:"OPEN",statusCheckRollup:[]}' >"$bindir/pr.json"
+	cat >"$bindir/gh" <<'GH'
+#!/usr/bin/env bash
+here=$(dirname "$0")
+case "$1 $2" in
+"pr view") cat "$here/pr.json" ;;
+"pr diff") printf 'diff --git a/foo.go b/foo.go\n--- a/foo.go\n+++ b/foo.go\n@@ -0,0 +1 @@\n+package main\n' ;;
+"issue view")
+	printf '%s\n' "$*" >>"$here/issues.log"
+	echo '{"title":"Local issue","body":"body text","state":"OPEN"}'
+	;;
+"api user") echo "review-council-bot" ;;
+"api "*) echo "[]" ;;
+*) exit 0 ;;
+esac
+GH
+	chmod +x "$bindir/gh"
+	: >"$bindir/issues.log"
+	setup_repo "$work"
+	result=$(cd "$work" && PATH="$bindir:$PATH" AGENTS_DIR="$SCRIPT_DIR/../agents" \
+		bash "$SCRIPT" --mode code --scope url --scope-value "$url" 2>/dev/null)
+	sess=$(jq -r '.session_dir // empty' <<<"$result")
+	fetched=$(awk '{print $3}' "$bindir/issues.log" | sort -u | paste -sd, -)
+}
+run_linked "See https://github.com/acme/widgets-agent/issues/66 for context."
+assert_equals "$fetched" "" "another repository's issue is not fetched"
+assert_file_has_line "$sess/linked-issues.txt" "Linked in another repository, not read: acme/widgets-agent#66" "it is named, and said not to have been read"
+assert_file_has_line "$sess/tracking.md" "- Linked issues: 0" "it is not counted as a linked issue"
+rm -rf "$work" "$bindir" ${sess:+"$sess"}
+
+run_linked "$(printf 'https://github.com/Acme/Widgets/issues/12 and https://github.com/acme/other/issues/5\nhttps://gitlab.com/acme/widgets/-/issues/9')"
+assert_equals "$fetched" "12" "the same repository in another case is fetched, a GitLab project of the same name is not"
+assert_file_has_line "$sess/linked-issues.txt" "Linked in another repository, not read: acme/other#5" "a second URL on one line is seen"
+assert_file_has_line "$sess/tracking.md" "- Linked issues: 1" "only the fetched issue is counted"
+rm -rf "$work" "$bindir" ${sess:+"$sess"}
+
+run_linked "https://github.com/acme/wid\$(id)/issues/3 https://github.com/--repo/x/issues/4"
+assert_equals "$fetched" "" "a URL whose owner or repository is not a plain name is not fetched"
+if grep -qF 'id)' "$sess/linked-issues.txt" 2>/dev/null; then
+	echo "  FAIL: an odd repository name was copied into linked-issues.txt"
+	FAIL=$((FAIL + 1))
+else
+	echo "  PASS: an odd repository name is not copied into linked-issues.txt"
+	PASS=$((PASS + 1))
+fi
+rm -rf "$work" "$bindir" ${sess:+"$sess"}
+
+echo ""
 echo "Test: closing keywords are matched whatever their case or inflection"
 # The match ran case-sensitively against a lowercase-only keyword list, so
 # GitHub's own conventional spelling -- "Fixes #12" -- linked nothing, and the

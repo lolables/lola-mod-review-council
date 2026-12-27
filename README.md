@@ -486,7 +486,9 @@ how many replies were left out for size. Enough accounts each posting at the cap
 (about thirty against a 3 KB reply) can still crowd out a reply. A deferral (a LOW finding someone asked not to address yet) and a claim the council checked and kept are carried forward in a hidden ledger in the council's own verdict comment, shown as a collapsed "Settled earlier" list. A deferral holds until a later reply revokes it or the finding is raised above LOW, and a kept claim is checked again against the code on every run except at `quick` effort, which carries the list unchanged. At `quick` effort a deferred LOW finding is therefore listed both as a finding and under "Settled earlier". The list holds up to 20 settlements (fewer if they pass 4 KB), dropping the earliest first. Collaborators who can edit comments can edit the ledger, so it is weighed like a reply: it can hold back a LOW finding, never a HIGH or CRITICAL one. An edited review
 body is not re-read. On GitLab those replies are the merge request's notes,
 and an edited note is not re-read; GitLab approvals and review threads are not
-imported. See [the pipeline
+imported. The reviewers themselves are shown none of this, nor any existing
+review or comment by anyone else, so that their findings stay independent; they
+do see the pull request's description, linked issues and CI status. See [the pipeline
 reference](docs/dev/pipeline.md) for what Disposition does with that
 conversation.
 

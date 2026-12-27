@@ -1062,7 +1062,7 @@ assert_equals "$(cat "$sess/previous-verdict-sha.txt" 2>/dev/null || true)" "" "
 rm -rf "$work" "$work.err" "$bindir" ${sess:+"$sess"}
 
 # Size caps (adversarial pass, #135). pr-conversation.txt goes whole to the
-# Disposition step and prior-reviews.txt into every reviewer prompt, so a
+# Disposition step and prior-reviews.txt may be opened by a model, so a
 # hostile thread (200 comments at GitHub's 65 KB limit made 13 MB) exhausted
 # context and cost. A comment keeps its start and end; a file keeps the newest
 # comments that fit; what was cut is said where it was cut.

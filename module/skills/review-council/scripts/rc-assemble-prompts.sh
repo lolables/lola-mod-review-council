@@ -212,7 +212,7 @@ for name in \
 	'Changeset framing: changed' 'Changeset framing: range' 'Changeset framing: all' \
 	'Changeset framing: pr' 'Changeset framing: subsystem' 'Changeset framing: path filter' \
 	'Diff: none' 'Bundle' 'Changeset untrusted' 'Other files in this changeset' 'Convention packs: code' 'Convention packs: spec' \
-	'PR Description untrusted' 'Linked Issues untrusted' 'Prior Reviews untrusted' \
+	'PR Description untrusted' 'Linked Issues untrusted' \
 	'CI Status untrusted' 'Symlinks untrusted' 'Prior run context' \
 	'Verdict instruction' 'Output contract: code' 'Output contract: spec' 'Context check' \
 	'Grounding: code' 'Grounding: spec' 'Severity calibration: code' 'Severity calibration: spec' \
@@ -421,8 +421,11 @@ optional_block "PR Description" "" "$pr_body" "PR Description untrusted"
 # but the PR description, so it is kept apart from the rest.
 pr_text="$optional_text"
 optional_text=""
-for pair in "Linked Issues:linked-issues.txt" "Prior Reviews:prior-reviews.txt" \
-	"CI Status:ci-status.txt" "Symlinks:symlinks.txt"; do
+# prior-reviews.txt is left out on purpose. It holds other people's conclusions
+# about the change, and reviewers shown one agree with it rather than with each
+# other, which the council would report as independent findings (RC-359).
+for pair in "Linked Issues:linked-issues.txt" "CI Status:ci-status.txt" \
+	"Symlinks:symlinks.txt"; do
 	label="${pair%%:*}"
 	file="$session_dir/${pair#*:}"
 	[[ -s "$file" ]] || continue

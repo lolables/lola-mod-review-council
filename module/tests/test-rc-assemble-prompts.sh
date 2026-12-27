@@ -769,6 +769,44 @@ assert_match_count "$message" "1" "the message names the unclaimed file" -F "caf
 assert_equals "$made" "no" "no prompts are written"
 rm -rf "$s"
 
+echo "Test: no reviewer is shown what other people concluded about the change (RC-359)"
+# openvox#151: a maintainer's inline comment named a defect, two reviewers were
+# shown it and filed it, and the run recorded them as finding it independently.
+# What the change is for (description, issues) and what CI reported still reach
+# every reviewer; formal reviews and inline comments do not.
+for kind in code spec; do
+	s=$(AP_COUNCIL="divisor-guard-$kind divisor-curator-$kind" ap_session docs/spec.md)
+	mkdir -p "$s/tree/docs"
+	seq 1 20 | sed 's/^/line /' >"$s/tree/docs/spec.md"
+	add_hunk "$s" docs/spec.md 3 4
+	if [[ "$kind" == "spec" ]]; then
+		ap_track "$s" "Mode" "spec (spec files changed)"
+		jq '.mode = "spec" | .suffix = "spec"' "$s/session-manifest.json" >"$s/m.json"
+		mv "$s/m.json" "$s/session-manifest.json"
+	fi
+	printf 'LINKED-ISSUE-SENTINEL\n' >"$s/linked-issues.txt"
+	printf 'PRIOR-REVIEW-SENTINEL\n' >"$s/prior-reviews.txt"
+	printf 'CI-STATUS-SENTINEL\n' >"$s/ci-status.txt"
+	ap_build "$s"
+	out=$(bash "$ASSEMBLE" "$s")
+	assert_jq_str "$out" '.status' "ok" "$kind: status ok"
+	for agent in guard curator; do
+		p=$(<"$s/prompts/dispatch/divisor-$agent-$kind.md")
+		assert_match_count "$p" "0" "$kind $agent: no review text" -F "PRIOR-REVIEW-SENTINEL"
+		assert_match_count "$p" "0" "$kind $agent: no Prior Reviews section" -F "Prior Reviews"
+		assert_match_count "$p" "1" "$kind $agent: linked issues reach it" -xF "LINKED-ISSUE-SENTINEL"
+		assert_match_count "$p" "1" "$kind $agent: CI status reaches it" -xF "CI-STATUS-SENTINEL"
+	done
+	if grep -rqF 'PRIOR-REVIEW-SENTINEL' "$s/prompts"; then
+		echo "  FAIL: $kind: review text is in the bundle or preamble"
+		FAIL=$((FAIL + 1))
+	else
+		echo "  PASS: $kind: review text is in no prompt file"
+		PASS=$((PASS + 1))
+	fi
+	rm -rf "$s"
+done
+
 # The heading lines of a prompt file, in order.
 headings() { # file
 	grep -E '^#{1,6} ' "$1" || true

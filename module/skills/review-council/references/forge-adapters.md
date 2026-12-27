@@ -68,7 +68,8 @@ credentials could carry a private issue into a public comment.
 
 `prior-reviews.txt` needs both review functions and is skipped unless both
 exist, so a half-implemented adapter cannot report "no inline comments" for a
-call it never makes.
+call it never makes. It is kept in the session for the operator and reaches no
+reviewer prompt: `phases/delegate.md` says why.
 
 On re-review, entries older than reply window start (see "Reply window") condensed into `## Earlier review history (condensed)`: one row per entry, newest first, first body line cut to 160 characters, capped at 4096 bytes with count of what was omitted. Entries inside window rendered in full.
 

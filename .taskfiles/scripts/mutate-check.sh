@@ -488,7 +488,7 @@ check_mutation "RC-216 seen= is bounded by its comment's created_at" \
 
 # The condensed history is what keeps prior-reviews.txt from growing with every
 # round of review; without the cap it is only shorter per entry, still linear
-# in history, and on a long-lived PR still most of every reviewer prompt.
+# in history.
 check_mutation "RC-217 condensed review history is capped" \
 	lib/prepare-context.sh \
 	's#utf8bytelength) > \$cap#utf8bytelength) > 1000000#' \
@@ -643,7 +643,7 @@ check_mutation "RC-248 ignored would-be verdicts are reported on the comment" \
 	test-rc-render-comment.sh
 
 # A hostile thread put 13 MB into pr-conversation.txt and 1.8 MB into
-# prior-reviews.txt, both read whole into model prompts.
+# prior-reviews.txt. The first goes whole into a model prompt.
 check_mutation "RC-249 a long reply is cut, keeping its start and end" \
 	lib/prepare-context.sh \
 	's#+ \$nl + \$tail end;#+ $nl end;#' \
@@ -2338,6 +2338,13 @@ check_mutation "RC-358 a foreign issue URL is read from this repository" \
 	lib/prepare-context.sh \
 	's/^\([[:space:]]*\)if \[\[ "\${issue_repo,,}" == "\${reviewed_repo,,}" \]\]; then$/\1if true; then/' \
 	test-rc-prepare-conversation.sh
+
+# Reviewers shown a maintainer's inline comment filed its point as their own,
+# and the run called it independent agreement.
+check_mutation "RC-359 existing reviews reach the reviewers again" \
+	rc-assemble-prompts.sh \
+	's/^for pair in "Linked Issues:linked-issues\.txt" /for pair in "Linked Issues:linked-issues.txt" "Linked Issues:prior-reviews.txt" /' \
+	test-rc-assemble-prompts.sh
 
 total=$((caught + missed + broken + applied))
 echo ""

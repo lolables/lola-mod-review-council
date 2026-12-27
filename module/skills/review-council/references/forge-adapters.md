@@ -730,7 +730,7 @@ for the host they are bound to, and `GITLAB_API_HOST` and
    | `REVIEW_COUNCIL_ARCHIVE_MAX_BYTES`          | the downloaded archive                     | 200 MiB   |
    | `REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES`        | its member count                           | 200000    |
    | `REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES` | the bytes it unpacks to, plus step 10's files | 2 GiB  |
-   | `REVIEW_COUNCIL_MAX_CHANGED_FILES`          | step 10's changed-file list                | 300       |
+   | `REVIEW_COUNCIL_MAX_CHANGED_FILES`          | step 10's changed-file list                | 500       |
 
    `0` is valid: `REVIEW_COUNCIL_MAX_CHANGED_FILES=0` sends every MR with a
    changed file to the diff-only fallback.

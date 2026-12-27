@@ -528,7 +528,7 @@ review's tree). Re-run a review rather than resuming one older than that.
   archives fall back to the diff: the caps are `REVIEW_COUNCIL_ARCHIVE_MAX_BYTES`
   (default 200 MiB), `REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES` (2 GiB),
   `REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES` (200000) and
-  `REVIEW_COUNCIL_MAX_CHANGED_FILES` (300). A cap of `0` is accepted:
+  `REVIEW_COUNCIL_MAX_CHANGED_FILES` (500). A cap of `0` is accepted:
   `REVIEW_COUNCIL_MAX_CHANGED_FILES=0` makes every merge request fall back to
   diff-only review.
 

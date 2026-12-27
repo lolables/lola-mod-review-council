@@ -392,7 +392,7 @@ if [[ "$forge" == "gitlab" ]]; then
 	max_bytes=$(cap_from_env REVIEW_COUNCIL_ARCHIVE_MAX_BYTES 209715200)
 	max_unpacked=$(cap_from_env REVIEW_COUNCIL_ARCHIVE_MAX_UNPACKED_BYTES 2147483648)
 	max_entries=$(cap_from_env REVIEW_COUNCIL_ARCHIVE_MAX_ENTRIES 200000)
-	max_changed=$(cap_from_env REVIEW_COUNCIL_MAX_CHANGED_FILES 300)
+	max_changed=$(cap_from_env REVIEW_COUNCIL_MAX_CHANGED_FILES 500)
 	archive="$dest/${head_sha}.tar.gz"
 	# Removed on every exit until it is handed over: first the download
 	# directory, then this run's tree.

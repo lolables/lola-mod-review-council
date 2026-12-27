@@ -189,7 +189,7 @@ src=$(mktemp -d)
 echo 'x := install()' >"$src/a.go"
 # One agent, LOW first then HIGH, same file+evidence+line -> deterministic merge order.
 agent_json "$s" "divisor-guard-code" "REQUEST CHANGES" \
-	'[{"severity":"LOW","file":"a.go","line":1,"evidence":"x := install()","description":"low","recommendation":"r"},{"severity":"HIGH","file":"a.go","line":1,"evidence":"x := install()","description":"high","recommendation":"r"}]'
+	'[{"severity":"LOW","file":"a.go","line":1,"evidence":"x := install()","description":"d","recommendation":"r"},{"severity":"HIGH","file":"a.go","line":1,"evidence":"x := install()","description":"d","recommendation":"r"}]'
 result=$(cd "$src" && bash "$SCRIPT" "$s" .)
 vc=$(echo "$result" | jq '.verified')
 sev=$(jq -r '.verified[0].severity' "$s/verdicts/findings.json")
@@ -800,7 +800,7 @@ MOCKFIND
 chmod +x "$bin/find"
 echo 'if exp < now' >"$src/token.go"
 agent_json "$s" "divisor-testing-code" "REQUEST CHANGES" \
-	'[{"severity":"MEDIUM","file":"token.go","line":1,"evidence":"if exp < now","description":"no test covers the boundary","recommendation":"add a boundary case"}]'
+	'[{"severity":"MEDIUM","file":"token.go","line":1,"evidence":"if exp < now","description":"boundary off by one","recommendation":"add a boundary case"}]'
 agent_json "$s" "divisor-adversary-code" "REQUEST CHANGES" \
 	'[{"severity":"MEDIUM","file":"token.go","line":1,"evidence":"if exp < now","description":"boundary off by one","recommendation":"use <="}]'
 result=$(cd "$src" && PATH="$bin:$PATH" bash "$SCRIPT" "$s" .)
@@ -812,8 +812,8 @@ assert_jq "$s/verdicts/findings.json" \
 assert_jq "$s/verdicts/findings.json" '.verified[0].agent' \
 	"divisor-adversary-code" "the survivor is the first agent by name, not by write order"
 assert_jq "$s/verdicts/findings.json" \
-	'.verified[0].provenance.consolidated_from[0].angle // "missing"' \
-	"no test covers the boundary" "the credited entry carries the other agent's angle"
+	'.verified[0].provenance.consolidated_from[0].recommendation // "missing"' \
+	"add a boundary case" "the credited entry carries the other agent's recommendation"
 rm -rf "$s" "$src" "$bin"
 
 echo "Test 30b: between unequal duplicates the more severe survives whole (RC-068)"
@@ -830,13 +830,13 @@ MOCKFIND
 chmod +x "$bin/find"
 echo 'if exp < now' >"$src/token.go"
 agent_json "$s" "divisor-testing-code" "REQUEST CHANGES" \
-	'[{"severity":"HIGH","file":"token.go","line":1,"evidence":"if exp < now","description":"no test covers the boundary","recommendation":"add a boundary case"}]'
+	'[{"severity":"HIGH","file":"token.go","line":1,"evidence":"if exp < now","description":"boundary off by one","recommendation":"add a boundary case"}]'
 agent_json "$s" "divisor-adversary-code" "REQUEST CHANGES" \
 	'[{"severity":"LOW","file":"token.go","line":1,"evidence":"if exp < now","description":"boundary off by one","recommendation":"use <="}]'
 result=$(cd "$src" && PATH="$bin:$PATH" bash "$SCRIPT" "$s" .)
 assert_jq "$s/verdicts/findings.json" \
-	'.verified[0] | [.agent, .severity, .description] | join("|")' \
-	"divisor-testing-code|HIGH|no test covers the boundary" "the HIGH finding survives with its own text"
+	'.verified[0] | [.agent, .severity, .recommendation] | join("|")' \
+	"divisor-testing-code|HIGH|add a boundary case" "the HIGH finding survives with its own text"
 assert_jq "$s/verdicts/findings.json" \
 	'.verified[0].provenance.consolidated_from[0] | [.agent, .severity] | join("|")' \
 	"divisor-adversary-code|LOW" "the LOW finding is credited at its own severity"
@@ -850,8 +850,8 @@ s=$(new_session)
 src=$(mktemp -d)
 echo 'if exp < now' >"$src/token.go"
 agent_json "$s" "divisor-adversary-code" "REQUEST CHANGES" \
-	'[{"severity":"LOW","file":"token.go","line":1,"evidence":"if exp < now","description":"first pass","recommendation":"use <="},
-	  {"severity":"HIGH","file":"token.go","line":1,"evidence":"if exp < now","description":"second pass","recommendation":"use <="}]'
+	'[{"severity":"LOW","file":"token.go","line":1,"evidence":"if exp < now","description":"off by one","recommendation":"use <="},
+	  {"severity":"HIGH","file":"token.go","line":1,"evidence":"if exp < now","description":"off by one","recommendation":"use <="}]'
 result=$(cd "$src" && bash "$SCRIPT" "$s" .)
 assert_json_field "$result" "verified" "1" "self-duplicate merged to one finding"
 assert_jq "$s/verdicts/findings.json" '.verified[0].severity' "HIGH" "severity still escalated"

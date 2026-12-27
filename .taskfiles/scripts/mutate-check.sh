@@ -373,7 +373,7 @@ check_mutation "RC-25 cluster guard counts distinct findings" \
 # surviving array, while the sibling's angle was folded nowhere.
 check_mutation "RC-26 cluster primary emitted once" \
 	jq/consolidate-clusters.jq \
-	's/map(select(script | not) | ident) | any(. == \$fid)/false/' \
+	's/map(select(script | not) | key) | any(. == \$fid)/false/' \
 	test-rc-consolidate.sh
 
 # Every finding headline in every artifact was a 60-byte mid-word cut, because
@@ -1486,7 +1486,7 @@ check_mutation "RC-076 dedup never merges a script finding" \
 
 check_mutation "RC-076 no cluster takes a script finding as a member" \
 	jq/consolidate-clusters.jq \
-	's/select((script | not) and \.file == /select(.file == /' \
+	's/select((script | not) and (\$m | names(\$f)))/select($m | names($f))/' \
 	test-rc-jq-programs.sh
 
 check_mutation "RC-076 extraction refuses the script's reserved name" \
@@ -2300,6 +2300,25 @@ check_mutation "RC-333 the delegation prompts omit the Packs line" \
 	rc-assemble-prompts.sh \
 	's#echo "Packs: \$packs_line"#:#' \
 	test-rc-assemble-prompts.sh
+
+# Different defects that quote one line were merged on the quote alone, so all
+# but one never reached the arbiter or the posted comment.
+check_mutation "RC-354 dedup ignores what the findings say" \
+	jq/dedup-findings.jq \
+	'/\.description == \$x\.description and$/d' \
+	test-rc-jq-programs.sh
+
+# A reviewer credited only on a folded finding lost its credit with the fold,
+# and its filed REQUEST CHANGES was published as APPROVE.
+check_mutation "RC-355 a fold drops the credits the finding carried" \
+	jq/consolidate-clusters.jq \
+	's/\[ \$secs\[\] | credit, (\.provenance\.consolidated_from \/\/ \[\])\[\] \]/[ $secs[] | credit ]/' \
+	test-rc-jq-programs.sh
+
+check_mutation "RC-356 a cluster member's id is ignored" \
+	jq/consolidate-clusters.jq \
+	's/(if \.id != null then \.id == \$f\.id else \.line == \$f\.line end)/.line == $f.line/' \
+	test-rc-jq-programs.sh
 
 total=$((caught + missed + broken + applied))
 echo ""

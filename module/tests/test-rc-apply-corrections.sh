@@ -42,7 +42,7 @@ mk_session() { # dir for the review root
   "evidence":"y == 2","description":"d4","recommendation":"r4","verdict":"REQUEST CHANGES",
   "status":"correctable","reason":"EVIDENCE_NOT_FOUND","provenance":{}},
  {"id":"F5","agent":"divisor-testing-code","severity":"LOW","file":"a.go","line":3,
-  "evidence":"x = 1","description":"d5","recommendation":"r5","verdict":"REQUEST CHANGES",
+  "evidence":"x = 1","description":"d1","recommendation":"r5","verdict":"REQUEST CHANGES",
   "status":"correctable","reason":"EVIDENCE_NOT_FOUND","provenance":{}}],
  "stripped":[],
  "total_findings":5,"duplicates_consolidated":0,"verdicts":{"divisor-guard-code":"REQUEST CHANGES"}}

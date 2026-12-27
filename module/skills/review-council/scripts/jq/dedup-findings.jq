@@ -4,16 +4,22 @@
 # Output: the same array with exact duplicates merged.
 #
 # Two findings are duplicates when they cite the same file and the same
-# evidence, and their lines are either both null or within +-5 of each other.
-# The window exists because a citation may be slightly off and still verify;
-# matching on the exact line would leave those unmerged.
+# evidence, carry the same description, and their lines are either both null or
+# within +-5 of each other. The window exists because a citation may be slightly
+# off and still verify; matching on the exact line would leave those unmerged.
+#
+# The description is part of the key because the quote alone is not the defect.
+# On a one-line change every reviewer has the same line to quote, and matching on
+# it folded unrelated defects together before the arbiter or the posted comment
+# saw them (RC-354). Differently worded findings on one line may still be one
+# defect; that is a judgement, and cross-agent consolidation (verify.md Step 3c)
+# makes it.
 #
 # On merge the MOST SEVERE finding survives whole, so a HIGH citing the same
 # line as a LOW is never silently downgraded, and the outcome does not depend
 # on the order agents happened to be dispatched in. Whole, not just its
-# severity: two reviewers can quote one line for different defects, and
-# raising the first finding's severity alone shipped one defect's text under
-# the other's severity (RC-068). On a tie the first occurrence survives.
+# severity: raising the first finding's severity alone shipped one reviewer's
+# recommendation and impact under the other's severity (RC-068). On a tie the first occurrence survives.
 #
 # The loser is folded into the survivor's provenance.consolidated_from in the
 # shape consolidate-clusters.jq writes, so the report's "Also flagged by" list
@@ -50,6 +56,7 @@ reduce .[] as $x ([];
 	if ($x | script) then . + [$x] else
 	( [ range(0; length) as $j
 	    | select((.[$j] | script | not) and .[$j].file == $x.file and .[$j].evidence == $x.evidence and
+	        .[$j].description == $x.description and
 	        ((.[$j].line == null and $x.line == null) or
 	         (.[$j].line != null and $x.line != null and
 	          ((.[$j].line - $x.line | if . < 0 then -. else . end) <= 5))))

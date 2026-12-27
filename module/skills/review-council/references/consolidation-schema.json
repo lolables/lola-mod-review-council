@@ -20,6 +20,7 @@
               "required": ["file", "agent"],
               "additionalProperties": false,
               "properties": {
+                "id": { "type": "string" },
                 "file": { "type": "string" },
                 "line": { "type": ["integer", "null"] },
                 "agent": { "type": "string" }

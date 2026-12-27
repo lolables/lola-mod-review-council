@@ -16,17 +16,19 @@
 #       whether metadata was obtained.
 #
 #   rc_forge_fetch_diff <pr> <owner> <repo> <out_file>
-#       Writes the PR diff to out_file. A failure leaves the file empty rather
-#       than aborting: the changeset falls back to the local range.
+#       Writes the PR diff to out_file. A failure leaves the file empty, returns
+#       non-zero and prints the forge's reason as one line, so the caller can
+#       tell a refused diff from an empty one. prepare-target.sh asks only when
+#       git could not produce the diff, and stops the review naming the reason.
 #
 #   rc_forge_fetch_merge_base <pr> <owner> <repo> <head_sha>   (optional)
 #       Prints the 40-hex merge-base the PR diff is taken against, or nothing.
 #       Call after rc_forge_fetch_pr, whose baseRefOid it uses.
 #
-# Every function is a no-op-on-failure by design. Preparation must survive a
-# forge that is down, rate-limiting, or refusing auth — the review continues
-# against the diff with less context, which is the module's stated degradation
-# rule.
+# Every other function is a no-op-on-failure by design. Preparation must
+# survive a forge that is down, rate-limiting, or refusing auth — the review
+# continues against the diff with less context, which is the module's stated
+# degradation rule.
 #
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # Sets globals the sourcing stage reads; standalone
@@ -117,11 +119,18 @@ rc_forge_fetch_pr() {
 
 rc_forge_fetch_diff() {
 	local pr_number="$1" owner="$2" repo="$3" out_file="$4"
-	local repo_flag
+	local repo_flag err reason status=0
 	repo_flag=$(build_repo_flag "$owner" "$repo")
 
+	# GitHub refuses the diff of a pull request changing more than 300 files
+	# (HTTP 406).
 	# shellcheck disable=SC2086 # repo_flag is a two-token flag or empty.
-	rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>/dev/null >"$out_file" || true
+	err=$(rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>&1 >"$out_file") || status=$?
+	[[ "$status" -ne 0 ]] || return 0
+	: >"$out_file"
+	reason=$(grep -m1 . <<<"$err") || reason="gh pr diff exited ${status}"
+	rc_single_line "$reason"
+	return 1
 }
 
 # ---------------------------------------------------------------------------

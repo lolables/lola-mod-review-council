@@ -842,6 +842,8 @@ make_clone_case() { # fixture ghbin gitbin merge-base
 	script=$(
 		sed -n 1p "$3/git"
 		printf '%s\n' 'if printf "%s\n" "$@" | grep -qx cat-file; then echo "prompt=${GIT_TERMINAL_PROMPT:-} helper=${GIT_CONFIG_VALUE_0:-}" >>"'"$3"'/blob-reads.log"; fi'
+		# The diff downloads blobs too, so it needs the same environment.
+		printf '%s\n' 'if printf "%s\n" "$@" | grep -qx -- --no-textconv; then echo "prompt=${GIT_TERMINAL_PROMPT:-} helper=${GIT_CONFIG_VALUE_0:-}" >>"'"$3"'/diff-reads.log"; fi'
 		sed 1d "$3/git"
 	)
 	printf '%s\n' "$script" >"$3/git"
@@ -868,8 +870,15 @@ assert_track "$sess" "Constitution" "none" "the branch's constitution is not obe
 assert_session "$sess" "Packs" "base-rules" "the base's pack is loaded, not the branch's"
 # Head-side reads (symlink targets, prepare-links.sh) find their blobs already
 # checked out and may run bare; the configuration's base-side reads may not.
-assert_equals "$(grep -cxF 'prompt=0 helper=!gh auth git-credential' "$gitbin/blob-reads.log" 2>/dev/null || true)" "2" \
-	"the base's AGENTS.md and pack are read with prompts off and gh's credentials"
+# The diff is taken from the clone, so the changeset is the branch's own four
+# files; AGENTS.md among them is compared against the base (a third read), and
+# the change to the configuration is recorded.
+assert_equals "$(grep -cxF 'prompt=0 helper=!gh auth git-credential' "$gitbin/blob-reads.log" 2>/dev/null || true)" "3" \
+	"the base's AGENTS.md and pack are read, and AGENTS.md compared, with prompts off and gh's credentials"
+assert_equals "$(cat "$gitbin/diff-reads.log" 2>/dev/null || true)" "prompt=0 helper=!gh auth git-credential" \
+	"the diff is taken once, with prompts off and gh's credentials"
+assert_track "$sess" "Config changed by changeset" "AGENTS.md	.review-council/packs/evil.md" \
+	"the branch's configuration change is recorded"
 rm -rf "$fixture" "$ghbin" "$gitbin" "$outside" ${sess:+"$sess"}
 
 echo "Test 33c: another project's checkout does not configure this pull request"

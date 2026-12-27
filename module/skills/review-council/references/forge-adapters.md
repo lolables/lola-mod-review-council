@@ -21,13 +21,39 @@ Both must exist or the adapter is not usable:
 | Function                                        | Sets / does                                                                  |
 |-------------------------------------------------|------------------------------------------------------------------------------|
 | `rc_forge_fetch_pr <pr> <owner> <repo>`         | `pr_title`, `pr_body`, `pr_base`, `pr_head`, `pr_head_sha`, `pr_url`, `pr_state`, `pr_status_checks`, `pr_created_at` |
-| `rc_forge_fetch_diff <pr> <owner> <repo> <out>` | Writes the PR diff to `<out>`                                                |
+| `rc_forge_fetch_diff <pr> <owner> <repo> <out>` | Writes the PR diff to `<out>`; see "Where the PR diff comes from" below      |
 
 `pr_head_sha` is the head commit the forge reports (GitHub `headRefOid`,
 GitLab `.sha`), kept only when it is a full 40-hex commit id and emptied
 otherwise. `prepare-emit.sh` records it in `session.txt` as `Head SHA:` (`none`
 when empty); it is the commit the posted marker names (see "Marker and reviewed
 commit"), and GitLab hands it to `rc-clone-target.sh` as `--head-sha`.
+
+**Where the PR diff comes from.** Preparation (`lib/prepare-target.sh`,
+Section 6c) takes the diff from git first: from the merge-base
+`rc_forge_fetch_merge_base` reports to `pr_head_sha`, in the review root (the
+PR's clone, an in-place checkout, or, when materialization was skipped, the
+directory the review started in). It does so only when that repository
+holds the merge-base as an ancestor of the head. Both are commit ids, so the
+result is the forge's own diff, pinned to the head the tree was checked out
+at. `gh pr diff` answers for whatever the head is when it runs, and has no
+equivalent of that pin. The PR's own `.gitattributes` and `.gitmodules` have no
+say in it: git runs with an empty work tree and no index, and submodule
+handling is set on the command line. Git also has no size limit; GitHub refuses the diff of
+a PR that changes more than 300 files (`HTTP 406`).
+
+`rc_forge_fetch_diff` is asked only when git cannot answer: no merge-base or
+head from the forge, a shallow clone, a GitLab archive (no history), a
+diff-only review, or a `git diff` that failed (reason on stderr). When the forge does not serve the diff either, the adapter
+leaves `<out>` empty, returns non-zero and prints the forge's reason as one
+line. Returning 0 with an empty `<out>` means the PR has no changes, so an
+adapter must never turn a failure into that. Preparation then returns `skip`
+with the forge's reason and what the local diff lacked.
+
+Neither source may exceed `REVIEW_COUNCIL_DIFF_MAX_BYTES` (default 50 MiB). The
+PR author decides the size, and preparation holds the diff in memory. Over the
+cap, preparation returns `skip` naming the variable; it never reviews a cut-off
+diff, and never asks the forge for one git found too large.
 
 `pr_created_at` is when the PR was opened (GitHub `createdAt`, GitLab `.created_at` normalised to UTC seconds), or empty. `prepare-context.sh` uses it as the re-review snapshot when the timeline is empty and ignores any value not shaped `YYYY-MM-DDTHH:MM:SSZ`.
 
@@ -204,12 +230,12 @@ as the verdict; with a login to compare against it is not.
 `rc-check-symlinks.sh` can judge a change against all of them: a pure rename
 (no target in the diff) and a chain through a link the change does not touch
 (`x -> sub/up/..` with `sub/up -> ..` already on the base) are invisible in the
-diff alone. Preparation (`lib/prepare-links.sh`) calls it when the diff came
-from the forge and the adapter reported a 40-hex `pr_head_sha`, and writes its
-output as `head-links.json`; a local review lists the operator's index instead.
+diff alone. Preparation (`lib/prepare-links.sh`) calls it for every PR or MR
+with a diff, whether git or the forge gave it, when the adapter reported a
+40-hex `pr_head_sha`, and writes its output as `head-links.json`; a local review lists the operator's index instead.
 
 - **Contract.** Print the JSON array and return 0, or print nothing and return
-  non-zero. It is the one capability where failure is a non-zero exit: a partial
+  non-zero. It is the one optional capability where failure is a non-zero exit: a partial
   list would judge the change against links that are not all there, so anything
   short of the complete list must say so. The check then judges from the diff
   alone and discloses it in `symlinks.txt` and its `head_links: "unavailable"`
@@ -228,11 +254,11 @@ output as `head-links.json`; a local review lists the operator's index instead.
   to stdout byte for byte.
 
 `rc_forge_fetch_merge_base` names the commit the forge's PR diff is taken
-against, for the verdict header's Reviewed line. Preparation
-(`lib/prepare-target.sh`) calls it right after `rc_forge_fetch_diff`, after
-`rc_forge_fetch_pr` has run, and `prepare-emit.sh` records it as `Base SHA:`
-whenever the diff came from the forge, whether the PR is reviewed in place or
-from a clone. A diff computed locally takes its base from git instead.
+against: the base of the local diff above, and the verdict header's Reviewed
+line. Preparation (`lib/prepare-target.sh`) calls it first in Section 6c,
+after `rc_forge_fetch_pr` has run, and `prepare-emit.sh` records it as `Base
+SHA:` for every PR review, in place or from a clone. A review that is not of a
+PR (`changed`, `range`) takes its base from git instead.
 
 - **Contract.** Print a 40-hex commit id, or nothing; return 0 either way.
   Preparation drops anything else too, and warns on stderr when there is no
@@ -254,9 +280,15 @@ prevent.
 ### Degradation
 
 Every function returns empty output, or an empty array, on failure — never a
-non-zero exit, except `rc_forge_fetch_links`, whose non-zero exit is how it says
-the list is incomplete. A forge that is down, rate-limiting or refusing auth
-costs the review its context, not its life.
+non-zero exit, with two exceptions:
+
+- `rc_forge_fetch_diff` returns non-zero and prints a one-line reason, because
+  an empty diff means a PR with no changes.
+- `rc_forge_fetch_links` returns non-zero to say the list is incomplete.
+
+A forge that is down, rate-limiting or refusing auth costs the review its
+context, not its life, unless the diff itself is lost: when neither git nor the
+forge can give one, preparation returns `skip`.
 
 ### GitLab status
 
@@ -629,6 +661,22 @@ it never matches a portless origin — and it never reaches the `gh` tier below.
 **GitHub: clone tiers.** The destination is
 `${XDG_CACHE_HOME:-$HOME/.cache}/review-council/clones/<key>`, keyed as "Cache
 key" below describes.
+
+First, on github.com with `gh` on PATH, the repository's size is asked:
+`gh api --hostname github.com repos/<owner>/<repo> --jq .size` (KB, 30s timeout,
+prompts off). The host is named because `GH_HOST` can move gh's default. Over
+`REVIEW_COUNCIL_CLONE_MAX_BYTES` (default 2 GiB, a plain integer or the
+default) the script emits `skip` before any clone, fetch or checkout, and a
+cached entry is not reused either: the run's worktree would check out every
+file at the head. A blobless clone has no other bound. It still downloads
+every commit and tree, and the checkout every head file. The size is the base
+repository's as GitHub stores it, so the cap does not bound what a PR's head
+unpacks to: an author can put one compressible blob at thousands of paths. The
+checkout has a time limit (600s) but no size limit. An unknown size (a
+failed call, or an answer that is not 1-15 digits) is not refused, so a lost
+API call does not cost the review its clone. Another host is never asked, as
+only github.com is cloned with `gh`.
+
 An existing `.git` there is reused as-is; otherwise these are tried in order,
 each bounded by a 120s timeout:
 

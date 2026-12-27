@@ -98,6 +98,9 @@ fi
 
 review_root="."
 clone_status=""
+# Why a pull request was not materialized, for the ok message (prepare-emit.sh):
+# the review then reads the diff alone, and a cap's reason says how to lift it.
+clone_skip_reason=""
 
 if [[ "$input_type" == "pr_number" ]] || [[ "$input_type" == "url" ]]; then
 	if [[ "$forge" == "github" || "$forge" == "gitlab" ]] && [[ -n "$pr_number" ]]; then
@@ -125,6 +128,10 @@ if [[ "$input_type" == "pr_number" ]] || [[ "$input_type" == "url" ]]; then
 		# prepare-config.sh needs to know: there, the tree is the change, and its
 		# configuration must come from the PR base instead.
 		clone_status=$(jq -r '.status // empty' <<<"$clone_json" 2>/dev/null) || clone_status=""
+		if [[ "$clone_status" != "ok" && "$clone_status" != "in_place" ]]; then
+			clone_skip_reason=$(jq -r '.message // empty' <<<"$clone_json" 2>/dev/null) || clone_skip_reason=""
+			clone_skip_reason=$(rc_single_line "${clone_skip_reason:-the clone script gave no reason.}")
+		fi
 	fi
 fi
 
@@ -132,21 +139,29 @@ fi
 # SECTION 6c: Fetch PR Diff (PR/url scope) — used by mode detection and Section 9
 # ============================================================================
 
-# Fetch the PR diff once, independent of mode. Section 7 auto-detect and
-# Section 9 changeset capture both reuse this cache. Fetching here (not inside
+# Take the PR diff once, independent of mode. Section 7 auto-detect and
+# Section 9 changeset capture both reuse this cache. Taking it here (not inside
 # the auto-detect branch) keeps explicit --mode runs from yielding an empty
 # changeset on PR/url scope.
+#
+# diff.patch must be git's plain format with a/ b/ prefixes whatever the
+# operator configured: color.diff=always, diff.external, diff.mnemonicPrefix,
+# diff.noprefix, diff.relative or a textconv driver would each hide a symlink
+# section from rc-check-symlinks.sh, or name it at the wrong path. A moved
+# submodule must show too: diff.submodule and diff.ignoreSubmodules, or an
+# `ignore = all` in the reviewed tree's .gitmodules, would reformat or drop it.
+# `untracked` is git's own default, stated so that neither can override it.
+# Shared with Section 9 (prepare-changes.sh).
+git_diff_plain=(diff --no-color --no-ext-diff --no-textconv --no-relative --src-prefix=a/ --dst-prefix=b/
+	--submodule=short --ignore-submodules=untracked)
 pr_diff_cache=""
 forge_base_sha=""
 if [[ -f "${session_dir}/pr-metadata.txt" ]] && [[ "$forge_tool" != "none" ]]; then
 	pr_diff_cache=$(mktemp "${session_dir}/pr-diff-cache.XXXXXX")
-	if declare -F rc_forge_fetch_diff >/dev/null; then
-		rc_forge_fetch_diff "$pr_number" "$forge_owner" "$forge_repo" "$pr_diff_cache"
-	fi
-	# The commit the forge took that diff against, for the verdict header's
-	# Reviewed line (prepare-emit.sh records it as Base SHA). Asked of the
-	# forge, not of git, because the forge computed the diff: this checkout may
-	# be a clone without the base at all, or hold a stale remote-tracking ref.
+	# The commit the forge diffs against, for the verdict header's Reviewed
+	# line (prepare-emit.sh records it as Base SHA) and for the local diff
+	# below. Asked of the forge, not of git: this checkout may be a clone
+	# without the base branch at all, or hold a stale remote-tracking ref.
 	# Optional like every enrichment: an adapter without it, or a forge that
 	# cannot say, leaves it empty and the header names only the head. The
 	# adapter answers with a full commit id or nothing; anything else is
@@ -154,11 +169,128 @@ if [[ -f "${session_dir}/pr-metadata.txt" ]] && [[ "$forge_tool" != "none" ]]; t
 	if declare -F rc_forge_fetch_merge_base >/dev/null; then
 		forge_base_sha=$(rc_forge_fetch_merge_base "$pr_number" "$forge_owner" "$forge_repo" "$pr_head_sha")
 		[[ "$forge_base_sha" =~ ^[0-9a-f]{40}$ ]] || forge_base_sha=""
-		# Silent when the diff fetch itself came back empty: that forge failure
-		# is the one to report, and a second warning would misattribute it.
+	fi
+
+	# Git first. The merge-base and the head are commit ids, so any repository
+	# holding both yields the forge's own diff, and the review root does
+	# whenever there is one: a clone fetched the head and with it every
+	# ancestor, the merge-base included, and an in-place checkout stands at
+	# the head. The ancestry test is what proves it holds both; a shallow
+	# clone, an archive or a diff-only review does not. Taken here, the diff
+	# is pinned to the head the tree was checked out at. The forge's answers
+	# for whatever the head is when it is asked, so a push between reading the
+	# head and fetching the diff gave reviewers one commit's diff and
+	# another's files. Git also has no size limit; GitHub refuses the diff of
+	# a pull request changing more than 300 files.
+	pr_diff_local_failure=""
+	# Both git calls below may reach the network: the ancestry test in a partial
+	# clone that lacks a commit, the diff in a blobless clone that lacks a blob.
+	# They run in the clone's network environment and under a bound, as the
+	# clone did.
+	pr_diff_host="${forge_host:-}"
+	[[ -n "$pr_diff_host" || "$forge" != "github" ]] || pr_diff_host="github.com"
+	rc_git_network_env "$forge" "$pr_diff_host"
+	# The author decides how large the diff is, and prepare-changes.sh holds it
+	# in memory.
+	pr_diff_max=$(cap_from_env REVIEW_COUNCIL_DIFF_MAX_BYTES 52428800)
+	if [[ -z "$forge_base_sha" ]]; then
+		pr_diff_local_failure="the forge did not report the merge-base it diffs against"
+	elif [[ ! "${pr_head_sha:-}" =~ ^[0-9a-f]{40}$ ]]; then
+		pr_diff_local_failure="the forge did not report the head commit"
+	elif ! rc_timeout 30 "${RC_GIT_NO_PROMPT[@]}" GIT_NO_LAZY_FETCH=1 \
+		git -C "$review_root" merge-base --is-ancestor "$forge_base_sha" "$pr_head_sha" >/dev/null 2>&1; then
+		# No lazy fetch: after a skipped clone this asks the operator's own
+		# directory, and a partial clone there would download the head's history
+		# just to answer. Git older than 2.45 ignores the variable; the time
+		# limit still holds.
+		pr_diff_local_failure="no local checkout holds the merge-base ${forge_base_sha:0:12} below the head ${pr_head_sha:0:12}"
+		# Why there is none, when the clone script said: for a cap, that is
+		# the one thing the user can change. Its "reviewing from diff only"
+		# is dropped: whether there is a diff to review is not known yet.
+		if [[ -n "$clone_skip_reason" ]]; then
+			clone_skip_cause="${clone_skip_reason/; reviewing from diff only/}"
+			clone_skip_cause="${clone_skip_cause/ and reviewing from diff only/}"
+			clone_skip_cause="${clone_skip_cause/ Reviewing from diff only./}"
+			pr_diff_local_failure+=". The pull request was not materialized: ${clone_skip_cause%.}"
+		elif [[ "$(git -C "$review_root" rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+			# A cached clone is reused as it is, so a re-run alone stops here too.
+			if [[ "$clone_status" == "in_place" ]]; then
+				pr_diff_local_failure+=". This checkout is shallow: run 'git fetch --unshallow' and re-run the review"
+			elif pr_diff_git_dir=$(git -C "$review_root" rev-parse --git-common-dir 2>/dev/null); then
+				pr_diff_local_failure+=". The cached clone is shallow: delete ${pr_diff_git_dir%/.git} and re-run the review to clone its history"
+			fi
+		fi
+	else
+		# The review tree is the pull request's, and git takes .gitattributes
+		# from the work tree, then from the index: a line `auth.go -diff` there
+		# would reduce that file to "Binary files differ", its removed lines
+		# gone, with status 0. An empty work tree and no index leave git no
+		# attributes but the operator's own; content still decides what is
+		# binary. It starts in the empty tree as well (-C), since attribute
+		# files are opened relative to the current directory, which for an
+		# in-place review is the checkout. (--attr-source does the same, but
+		# needs git 2.41.)
+		pr_diff_status=0
+		pr_diff_error=""
+		pr_diff_empty="${pr_diff_cache}.empty"
+		if pr_diff_git_dir=$(git -C "$review_root" rev-parse --absolute-git-dir 2>/dev/null) &&
+			mkdir "$pr_diff_empty"; then
+			# Read to one byte past the cap: enough to know it is over. Git's
+			# stderr goes around the pipe, to the capture.
+			pr_diff_error=$({
+				rc_timeout 120 "${RC_GIT_NO_PROMPT[@]}" ${RC_GIT_GH_AUTH[@]+"${RC_GIT_GH_AUTH[@]}"} \
+					GIT_INDEX_FILE="${pr_diff_empty}/index" \
+					git -C "$pr_diff_empty" --git-dir="$pr_diff_git_dir" --work-tree="$pr_diff_empty" \
+					"${git_diff_plain[@]}" "$forge_base_sha" "$pr_head_sha" -- 2>&3 |
+					head -c "$((pr_diff_max + 1))" >"$pr_diff_cache"
+			} 3>&1) || pr_diff_status=$?
+			rm -rf "$pr_diff_empty"
+			# Cut short by `head`, git reports a broken pipe. That is the cap,
+			# judged below, not a failure to ask the forge about.
+			(($(wc -c <"$pr_diff_cache") <= pr_diff_max)) || pr_diff_status=0
+		else
+			pr_diff_status=1
+			pr_diff_error="no scratch directory, or no git directory, to diff in"
+		fi
+		if [[ "$pr_diff_status" -ne 0 ]]; then
+			: >"$pr_diff_cache"
+			if [[ "$pr_diff_status" -eq 124 ]]; then
+				pr_diff_error="timed out after 120 seconds"
+			else
+				pr_diff_error=$(grep -m1 . <<<"$pr_diff_error") || pr_diff_error="git exited ${pr_diff_status}"
+				pr_diff_error=$(rc_single_line "${pr_diff_error%.}")
+			fi
+			pr_diff_local_failure="git could not diff ${forge_base_sha:0:12}..${pr_head_sha:0:12} in the review tree: ${pr_diff_error}"
+			echo "rc-prepare: ${pr_diff_local_failure}; asking the forge for the diff of #${pr_number}, which may be of a later head" >&2
+		fi
+	fi
+
+	# The forge when git could not answer. Called in this shell, not in
+	# `$( )`: an adapter may cache state across its calls (gitlab.sh's login
+	# gate), so its reason goes through a file. A refusal (non-zero) leaves
+	# no diff at all, and the review stops naming both reasons rather than
+	# reporting an empty change: an empty file then is not the forge saying
+	# there is nothing to review.
+	if [[ -n "$pr_diff_local_failure" ]] && declare -F rc_forge_fetch_diff >/dev/null; then
+		if ! rc_forge_fetch_diff "$pr_number" "$forge_owner" "$forge_repo" "$pr_diff_cache" \
+			>"${pr_diff_cache}.reason"; then
+			pr_diff_refusal=$(<"${pr_diff_cache}.reason")
+			rm -f "${pr_diff_cache}.reason"
+			pr_diff_refusal=$(rc_single_line "${pr_diff_refusal:-the forge gave no reason}")
+			json_output "skip" "The forge did not serve the diff of #${pr_number} (${pr_diff_refusal}), and it could not be built locally: ${pr_diff_local_failure}. Nothing was reviewed."
+			exit 0
+		fi
+		rm -f "${pr_diff_cache}.reason"
 		if [[ -z "$forge_base_sha" && -s "$pr_diff_cache" ]]; then
 			echo "rc-prepare: the forge did not report the merge-base of #${pr_number}; the verdict header names only the head commit" >&2
 		fi
+	fi
+
+	# Refused whole, whoever made it: a cut-off diff would hide changes.
+	if (($(wc -c <"$pr_diff_cache") > pr_diff_max)); then
+		rm -f "$pr_diff_cache"
+		json_output "skip" "The diff of #${pr_number} is larger than REVIEW_COUNCIL_DIFF_MAX_BYTES (${pr_diff_max} bytes). Nothing was reviewed. Set REVIEW_COUNCIL_DIFF_MAX_BYTES above ${pr_diff_max} and re-run the review."
+		exit 0
 	fi
 fi
 

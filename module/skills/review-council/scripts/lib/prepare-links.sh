@@ -9,8 +9,8 @@
 # symlink in the state under review, target null when it could not be read or
 # holds a NUL byte. The check seeds its link map from it, so a pure rename and
 # a chain through a link the change does not touch are judged too; diff.patch
-# alone shows neither. The list comes from the same place the diff did:
-#   - a PR or MR diff fetched from the forge: the adapter's optional
+# alone shows neither. Where the list comes from:
+#   - a PR or MR, whether git or the forge gave its diff: the adapter's optional
 #     rc_forge_fetch_links, at the head commit the adapter reported. A diff-only
 #     run, with no materialised tree, is covered the same way;
 #   - a local diff: the operator's index, the state a local review reads.
@@ -76,7 +76,7 @@ rm -f "${session_dir}/head-links.json"
 head_links_json=""
 # No diff, nothing for the check to judge: spare the forge the requests.
 if [[ -s "${session_dir}/diff.patch" ]]; then
-	# The condition Section 9 used to take diff.patch from the forge.
+	# The condition Section 9 used to take diff.patch from the cached PR diff.
 	if [[ -f "${session_dir}/pr-metadata.txt" ]] && [[ "$forge_tool" != "none" ]]; then
 		if [[ -n "$pr_head_sha" ]] && declare -F rc_forge_fetch_links >/dev/null; then
 			head_links_json=$(rc_forge_fetch_links "$pr_number" "$forge_owner" "$forge_repo" "$pr_head_sha") ||

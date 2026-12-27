@@ -15,9 +15,9 @@ source "$(dirname "$0")/lib/symlinks.sh"
 # else it does, and nothing used to say so: whether a reviewer noticed depended
 # on how it happened to list the tree. This check depends on no reviewer. It
 # reads diff.patch and head-links.json, never the filesystem, so no link is
-# followed and the host running the review cannot change the answer. Both
-# forges serve diff.patch in git's format (gh pr diff, glab mr diff --raw), as
-# do local reviews. head-links.json is every symlink in the head tree,
+# followed and the host running the review cannot change the answer. diff.patch
+# is in git's format whoever made it: git itself, for a local review and for a
+# PR whose commits are at hand, or the forge (gh pr diff, glab mr diff --raw). head-links.json is every symlink in the head tree,
 # `[{"path", "target"}]` with a null target when the link could not be read;
 # preparation writes it (lib/prepare-links.sh) from the forge's API, or from the
 # index on a local review.

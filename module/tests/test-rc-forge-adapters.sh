@@ -759,9 +759,14 @@ assert_glab_argv "glab mr view 7 -R git.example.org/g/sub/p --output json" "mr v
 assert_equals "$ga_out" "T" "mr view payload still populates pr_title"
 
 echo "Test 21: the MR diff is addressed the same way, and asked for raw"
-gitlab_adapter_run git.example.org g/sub p git.example.org '' 0 rc_forge_fetch_diff 7 g/sub p /dev/stdout
+# A real file, not /dev/stdout: the adapter captures glab's stderr in `$( )`,
+# where /dev/stdout is that capture, not the caller's output.
+mr_diff_out=$(mktemp)
+gitlab_adapter_run git.example.org g/sub p git.example.org '' 0 rc_forge_fetch_diff 7 g/sub p "$mr_diff_out"
 assert_glab_argv "glab mr diff 7 -R git.example.org/g/sub/p --raw" "mr diff carries -R host/project and --raw"
-assert_equals "$ga_out" "diff --git a/x b/x" "mr diff output reaches the out file"
+mr_diff=$(cat "$mr_diff_out")
+assert_equals "$mr_diff" "diff --git a/x b/x" "mr diff output reaches the out file"
+rm -f "$mr_diff_out"
 
 echo "Test 22: the current user is asked of the URL's host"
 gitlab_adapter_run git.example.org g/sub p git.example.org '{"username":"bot"}' 0 rc_forge_current_user
@@ -792,6 +797,11 @@ echo "stale" >"$stale_diff"
 gitlab_adapter_run gitlab.com "" "" "" '' 0 rc_forge_fetch_diff 7 "" "" "$stale_diff"
 stale_left=$(cat "$stale_diff")
 assert_equals "$stale_left" "" "diff without a project leaves the out file empty"
+# Status 0 with an empty file would read as a merge request with no changes.
+ga_diff_status() { rc_forge_fetch_diff "$@" || echo " status=$?"; }
+gitlab_adapter_run gitlab.com "" "" "" '' 0 ga_diff_status 7 "" "" "$stale_diff"
+assert_equals "$ga_out" "the merge request's project or host is not one glab may be asked about
+ status=1" "diff without a project is a refusal with a reason, not an empty change"
 rm -f "$stale_diff"
 
 echo "Test 25: an unconfigured self-hosted host is never sent a request"

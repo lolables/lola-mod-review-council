@@ -328,9 +328,15 @@ the current working tree is not already that repo at that branch, and returns
 read files under `review_root` (see `delegate.md` "Review root"; the Step 4
 scripts read it from `session.txt` themselves). When materialization is
 skipped (a forge other than GitHub or GitLab, no credentials for a private
-repo, or clone failure),
-`review_root` stays `.` and review proceeds from the diff — note this to the
-user, since grounding is weaker.
+repo, a size cap, or clone failure),
+`review_root` stays `.` and review proceeds from the diff: git's when current
+directory already holds the PR's commits, else forge's. When forge does not
+serve it either (GitHub refuses PRs changing more than 300 files), or
+diff exceeds `REVIEW_COUNCIL_DIFF_MAX_BYTES`, status is `skip` and message says
+why. The `ok` message otherwise
+carries a `Warning: the pull request was not materialized` sentence with the
+reason; when a size cap was the reason, it names the variable to raise before
+re-running. Relay it to the user verbatim, since grounding is weaker.
 
 **Outside a git repository.** `paths` and `all` scope still prepare a session
 (so does the Step 0 directory routing, `changed` + `paths`): named files are

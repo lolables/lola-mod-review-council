@@ -13,7 +13,8 @@
 # review could read another project's MR with the same number, on another
 # instance. The host is the `forge_host` global prepare-repo.sh sets,
 # defaulting to gitlab.com; the project is forge_owner/forge_repo. A function
-# given no project makes no call and returns its empty result: there is no
+# given no project makes no call and returns its empty result, except
+# rc_forge_fetch_diff, which prints a reason and returns non-zero: there is no
 # unaddressed glab call in this file.
 #
 # Credentials are the other half of addressing a host, and two helpers below
@@ -138,14 +139,26 @@ rc_forge_fetch_merge_base() {
 }
 
 # `--raw` is glab's "diff format that can be piped to commands": the file is
-# parsed as a unified diff downstream, not shown to a person.
+# parsed as a unified diff downstream, not shown to a person. A failure leaves
+# the file empty, returns non-zero and prints the reason as one line, as
+# github.sh's does: an empty file alone reads as a merge request with no
+# changes.
 rc_forge_fetch_diff() {
 	local mr_number="$1" owner="$2" repo="$3" out_file="$4" host="${forge_host:-gitlab.com}"
+	local err reason status=0
 
 	: >"$out_file"
-	rc_forge_glab_admits "$host" "$owner" "$repo" || return 0
-	rc_forge_glab 30 "$host" mr diff "$mr_number" -R "${host}/${owner}/${repo}" --raw \
-		2>/dev/null >"$out_file" || true
+	if ! rc_forge_glab_admits "$host" "$owner" "$repo"; then
+		echo "the merge request's project or host is not one glab may be asked about"
+		return 1
+	fi
+	err=$(rc_forge_glab 30 "$host" mr diff "$mr_number" -R "${host}/${owner}/${repo}" --raw \
+		2>&1 >"$out_file") || status=$?
+	[[ "$status" -ne 0 ]] || return 0
+	: >"$out_file"
+	reason=$(grep -m1 . <<<"$err") || reason="glab mr diff exited ${status}"
+	rc_single_line "$reason"
+	return 1
 }
 
 # <message> — why <host> must not be contacted, or nothing when it may.

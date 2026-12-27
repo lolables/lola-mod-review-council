@@ -30,11 +30,8 @@ set -uo pipefail
 changeset_files=""
 diff_content=""
 has_diff=false
-# diff.patch must be git's plain format with a/ b/ prefixes whatever the
-# operator configured: color.diff=always, diff.external, diff.mnemonicPrefix,
-# diff.noprefix, diff.relative or a textconv driver would each hide a symlink
-# section from rc-check-symlinks.sh, or name it at the wrong path.
-git_diff_plain=(diff --no-color --no-ext-diff --no-textconv --no-relative --src-prefix=a/ --dst-prefix=b/)
+# git_diff_plain, the options every diff here is taken with, is defined in
+# prepare-target.sh (Section 6c), which takes the PR diff from git with it.
 
 if [[ "$mode" == "code" ]]; then
 	if [[ "$input_type" == "all" ]] || $rc_no_git; then

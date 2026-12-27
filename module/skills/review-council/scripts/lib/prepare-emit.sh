@@ -43,10 +43,10 @@ if [[ "$input_type" == "pr_number" || "$input_type" == "url" ]]; then
 fi
 
 # The commit the diff is taken against, for the verdict header's Reviewed line,
-# from whichever side computed the diff. A pull request's diff came from the
-# forge whenever prepare-target.sh cached one (prepare-changes.sh reads that
-# cache under the same condition), so its base is the merge-base the forge
-# reported (forge_base_sha), whether the PR is reviewed in place or from a
+# from whichever side computed the diff. A pull request's diff is the one
+# prepare-target.sh cached (prepare-changes.sh reads that cache under the same
+# condition), taken by git or served by the forge; its base is the merge-base
+# the forge reported (forge_base_sha) either way, whether the PR is reviewed in place or from a
 # clone: this checkout's remote-tracking ref may be stale, and a clone may not
 # hold the base at all. A diff computed here has its base in config_rev, which
 # prepare-config.sh resolved at exactly that commit, since the configuration
@@ -55,7 +55,7 @@ fi
 # prepare-changes.sh), and the range's start for --scope range. Everything
 # else stays empty rather than name a commit nobody compared against: a review
 # with no diff (--scope all, a spec sweep, no git), and a pull request whose
-# forge diff could not be fetched.
+# merge-base the forge did not report.
 base_sha=""
 if $has_diff && [[ -n "$pr_diff_cache" ]]; then
 	base_sha="$forge_base_sha"
@@ -410,7 +410,9 @@ jq -n \
 
 # A review with no repository behind it is weaker in ways the reviewers cannot
 # see for themselves — no diff, no base, no forge — so the message says so and
-# SKILL.md has the orchestrator pass it on to the user.
+# SKILL.md has the orchestrator pass it on to the user. So is a pull request
+# reviewed from its diff alone, with the clone script's reason (and, for a cap,
+# what to raise).
 result_message="Review session prepared: ${session_dir}"
 if $rc_no_git; then
 	result_message+=". Warning: not a git repository; reviewing files as they are on disk, with no diff, base branch, or forge context."
@@ -420,6 +422,10 @@ if $rc_no_git; then
 	if [[ "${credential_skipped:-0}" -gt 0 ]]; then
 		result_message+=" ${credential_skipped} file(s) that look like credentials were left out; name one explicitly to review it."
 	fi
+fi
+if [[ -n "${clone_skip_reason:-}" ]]; then
+	[[ "$result_message" == *. ]] || result_message+="."
+	result_message+=" Warning: the pull request was not materialized, so reviewers read the diff alone: ${clone_skip_reason}"
 fi
 
 # Absolute, symlink-resolved skill directories for the orchestrator to copy

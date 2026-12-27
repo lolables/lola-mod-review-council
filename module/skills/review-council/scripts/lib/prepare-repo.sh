@@ -301,7 +301,8 @@ fi
 # read as "no changes", or left only the uncommitted ones under review.
 if [[ -n "$base_branch" ]] && [[ "$input_type" == "auto" || "$input_type" == "dir_scope" ]] &&
 	! git merge-base "$base_branch" HEAD >/dev/null 2>&1; then
-	if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+	is_shallow=$(git rev-parse --is-shallow-repository 2>/dev/null)
+	if [[ "$is_shallow" == "true" ]]; then
 		json_output "skip" "Cannot compare HEAD with ${base_branch}: this clone is shallow and does not hold the commit they share. Nothing was reviewed. Run 'git fetch --unshallow' (in CI, check out with full history) and re-run the review."
 	else
 		json_output "skip" "Cannot compare HEAD with ${base_branch}: they share no history. Nothing was reviewed. Name the branch this work started from with --base <branch>, or review files whole with --scope all."

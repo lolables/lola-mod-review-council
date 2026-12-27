@@ -2379,7 +2379,7 @@ check_mutation "RC-347 looking for the head never fetches it" \
 
 check_mutation "RC-348 an oversized diff is refused" \
 	lib/prepare-target.sh \
-	's/^\([[:space:]]*\)if ((\$(wc -c <"\$pr_diff_cache") > pr_diff_max)); then$/\1if false; then/' \
+	's/^\([[:space:]]*\)if ((pr_diff_bytes > pr_diff_max)); then$/\1if false; then/' \
 	test-rc-prepare-pr-diff.sh
 
 check_mutation "RC-349 an oversized repository is not cloned" \

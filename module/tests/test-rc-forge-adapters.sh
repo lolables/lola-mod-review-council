@@ -798,6 +798,7 @@ gitlab_adapter_run gitlab.com "" "" "" '' 0 rc_forge_fetch_diff 7 "" "" "$stale_
 stale_left=$(cat "$stale_diff")
 assert_equals "$stale_left" "" "diff without a project leaves the out file empty"
 # Status 0 with an empty file would read as a merge request with no changes.
+# shellcheck disable=SC2310 # the exit status IS what is asserted.
 ga_diff_status() { rc_forge_fetch_diff "$@" || echo " status=$?"; }
 gitlab_adapter_run gitlab.com "" "" "" '' 0 ga_diff_status 7 "" "" "$stale_diff"
 assert_equals "$ga_out" "the merge request's project or host is not one glab may be asked about

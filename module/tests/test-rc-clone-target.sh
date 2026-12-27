@@ -2088,8 +2088,10 @@ cache=$(mktemp -d)
 result=$(PATH="$bin:$PATH" XDG_CACHE_HOME="$cache" bash "$SCRIPT" \
 	--forge github --owner acme --repo widgets --pr 7 2>/dev/null)
 assert_json_field "$result" "message" "$unknown" "no --head-sha: the fetched head is measured"
-assert_match_count "$(cat "$bin/gh.log")" "1" "no --head-sha: the commit asked about is the fetched one" -F "git/trees/deadbeef?recursive=1"
-assert_match_count "$(cat "$bin/git.log")" "0" "no --head-sha: nothing is checked out" -F "worktree add"
+gh_log=$(cat "$bin/gh.log")
+git_log=$(cat "$bin/git.log")
+assert_match_count "$gh_log" "1" "no --head-sha: the commit asked about is the fetched one" -F "git/trees/deadbeef?recursive=1"
+assert_match_count "$git_log" "0" "no --head-sha: nothing is checked out" -F "worktree add"
 rm -rf "$bin" "$cache"
 
 # Test 31: the author's .gitattributes cannot make files grow at checkout
@@ -2198,7 +2200,8 @@ CASES
 # Test 34: every refusal goes through skip(), which demands a next step
 # A new one that emits the status itself would bypass that.
 echo "Test 34: no refusal bypasses skip()"
-assert_match_count "$(cat "$SCRIPT")" "1" "only skip() emits the skip status" -F 'emit "skip"'
+source_text=$(cat "$SCRIPT")
+assert_match_count "$source_text" "1" "only skip() emits the skip status" -F 'emit "skip"'
 bare=$(grep -E '^[[:space:]]*skip "' "$SCRIPT" | grep -cvE '" ("[^"]+.*"|\\)$' || true)
 assert_equals "$bare" "0" "every call passes a next step"
 

@@ -111,9 +111,10 @@ capture() {
 # <what failed> <command> <seconds> — refuse because a forge call failed, with
 # what api_status and api_err say about it and the advice for that.
 skip_api() {
-	local why
+	local why next_step
 	why=$(rc_why_failed "$2" "$api_status" "$3" "$api_err")
-	skip "$1: ${why}" "$(rc_next_step "$forge" "$target_host" "$why" "$next_retry")"
+	next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_retry")
+	skip "$1: ${why}" "$next_step"
 }
 
 # <var> <cap> [<needed>] — sets `remedy` to the sentence a cap's skip message
@@ -688,8 +689,10 @@ if [[ "$forge" == "gitlab" ]]; then
 			rm -f "${run_tree}.blob"
 			echo "rc-clone-target: fetching ${path} failed: ${api_err}" >&2
 			# glab's words hold the path, so they choose the advice only.
-			skip "Fetching a changed file of ${head_label} failed: $(rc_why_failed "glab api" "$api_status" 30 "")" \
-				"$(rc_next_step "$forge" "$target_host" "$(rc_why_failed "glab api" "$api_status" 30 "$api_err")" "$next_retry")"
+			why=$(rc_why_failed "glab api" "$api_status" 30 "$api_err")
+			next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_retry")
+			why=$(rc_why_failed "glab api" "$api_status" 30 "")
+			skip "Fetching a changed file of ${head_label} failed: ${why}" "$next_step"
 		fi
 		if ! mkdir -p "${target%/*}" || ! mv -f "${run_tree}.blob" "$target"; then
 			rm -f "${run_tree}.blob"
@@ -790,7 +793,8 @@ else
 
 	if [[ "$clone_ok" != true ]]; then
 		why=$(rc_why_failed "git clone" "$clone_status" 120 "$clone_err")
-		skip "Clone of ${owner}/${repo} failed: ${why}" "$(rc_next_step "$forge" "$target_host" "$why" "$next_local")"
+		next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_local")
+		skip "Clone of ${owner}/${repo} failed: ${why}" "$next_step"
 	fi
 
 	# --- What is shared, and what each run gets ---
@@ -811,7 +815,8 @@ else
 	fetch_err=$(rc_timeout 120 "${no_prompt[@]}" ${gh_auth[@]+"${gh_auth[@]}"} git -C "$dest" fetch origin "+${head_ref}:${pr_ref}" 2>&1 >/dev/null) || fetch_status=$?
 	if [[ "$fetch_status" -ne 0 ]]; then
 		why=$(rc_why_failed "git fetch" "$fetch_status" 120 "$fetch_err")
-		skip "Fetch of ${head_label} failed: ${why}" "$(rc_next_step "$forge" "$target_host" "$why" "$next_local")"
+		next_step=$(rc_next_step "$forge" "$target_host" "$why" "$next_local")
+		skip "Fetch of ${head_label} failed: ${why}" "$next_step"
 	fi
 	# Preparation's --head-sha is the head the diff was read at, so the tree is
 	# pinned to it; the fetched ref may already have moved past it.
@@ -867,8 +872,9 @@ else
 		run_tree=""
 		[[ -z "$api_err" ]] || echo "rc-clone-target: ${api_err}" >&2
 		why=$(rc_why_failed "git worktree add" "$api_status" 600 "$api_err")
-		skip "Checkout of ${head_label} failed: $(rc_why_failed "git worktree add" "$api_status" 600 "")" \
-			"$(rc_next_step "$forge" "$target_host" "$why" "Check the free space of ${cache_root} and re-run the review. ${next_local}")"
+		next_step=$(rc_next_step "$forge" "$target_host" "$why" "Check the free space of ${cache_root} and re-run the review. ${next_local}")
+		why=$(rc_why_failed "git worktree add" "$api_status" 600 "")
+		skip "Checkout of ${head_label} failed: ${why}" "$next_step"
 	fi
 	review_root="$run_tree"
 	ok_message="Materialized ${owner}/${repo} at ${head_label} (${head_commit}) into a tree for this run."

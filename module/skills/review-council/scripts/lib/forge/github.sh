@@ -134,15 +134,17 @@ rc_forge_fetch_pr() {
 
 rc_forge_fetch_diff() {
 	local pr_number="$1" owner="$2" repo="$3" out_file="$4"
-	local repo_flag err max="${5:-52428800}" status=0
+	local repo_flag err written max="${5:-52428800}" status=0
 	repo_flag=$(build_repo_flag "$owner" "$repo")
 
 	# GitHub refuses the diff of a pull request changing more than 300 files
 	# (HTTP 406).
-	# shellcheck disable=SC2086 # repo_flag is a two-token flag or empty.
+	# shellcheck disable=SC2086,SC2312 # repo_flag is a two-token flag or empty;
+	# the caller sets pipefail, so gh's status is the pipeline's.
 	err=$({ rc_timeout 30 gh pr diff "$pr_number" $repo_flag 2>&3 | head -c "$((max + 1))" >"$out_file"; } 3>&1) || status=$?
 	# Cut short by `head`, gh fails on the closed pipe. That is the size.
-	[[ "$status" -ne 0 ]] && (($(wc -c <"$out_file") <= max)) || return 0
+	written=$(wc -c <"$out_file")
+	[[ "$status" -ne 0 ]] && ((written <= max)) || return 0
 	: >"$out_file"
 	rc_why_failed "gh pr diff" "$status" 30 "$err"
 	return 1

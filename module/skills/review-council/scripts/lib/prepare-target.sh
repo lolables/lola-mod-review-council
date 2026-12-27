@@ -238,7 +238,8 @@ if [[ -f "${session_dir}/pr-metadata.txt" ]] && [[ "$forge_tool" != "none" ]]; t
 			pr_diff_local_failure+=". The pull request was not materialized: ${clone_skip_cause%.}"
 			[[ "$clone_skip_reason" != *"; reviewing from diff only. "* ]] ||
 				pr_diff_next="${clone_skip_reason#*; reviewing from diff only. }"
-		elif [[ "$(git -C "$review_root" rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+		elif pr_diff_shallow=$(git -C "$review_root" rev-parse --is-shallow-repository 2>/dev/null) &&
+			[[ "$pr_diff_shallow" == "true" ]]; then
 			# A cached clone is reused as it is, so a re-run alone stops here too.
 			if [[ "$clone_status" == "in_place" ]]; then
 				pr_diff_local_failure+=", as this checkout is shallow"
@@ -275,7 +276,8 @@ if [[ -f "${session_dir}/pr-metadata.txt" ]] && [[ "$forge_tool" != "none" ]]; t
 			rm -rf "$pr_diff_empty"
 			# Cut short by `head`, git reports a broken pipe. That is the cap,
 			# judged below, not a failure to ask the forge about.
-			(($(wc -c <"$pr_diff_cache") <= pr_diff_max)) || pr_diff_status=0
+			pr_diff_bytes=$(wc -c <"$pr_diff_cache")
+			((pr_diff_bytes <= pr_diff_max)) || pr_diff_status=0
 		else
 			pr_diff_status=1
 			pr_diff_error="no scratch directory, or no git directory, to diff in"
@@ -311,7 +313,8 @@ if [[ -f "${session_dir}/pr-metadata.txt" ]] && [[ "$forge_tool" != "none" ]]; t
 	fi
 
 	# Refused whole, whoever made it: a cut-off diff would hide changes.
-	if (($(wc -c <"$pr_diff_cache") > pr_diff_max)); then
+	pr_diff_bytes=$(wc -c <"$pr_diff_cache")
+	if ((pr_diff_bytes > pr_diff_max)); then
 		rm -f "$pr_diff_cache"
 		json_output "skip" "The diff of #${pr_number} is larger than REVIEW_COUNCIL_DIFF_MAX_BYTES (${pr_diff_max} bytes). Nothing was reviewed. Set REVIEW_COUNCIL_DIFF_MAX_BYTES above ${pr_diff_max} and re-run the review."
 		exit 0

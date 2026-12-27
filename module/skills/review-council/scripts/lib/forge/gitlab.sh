@@ -160,17 +160,20 @@ rc_forge_fetch_merge_base() {
 # changes.
 rc_forge_fetch_diff() {
 	local mr_number="$1" owner="$2" repo="$3" out_file="$4" host="${forge_host:-gitlab.com}"
-	local err max="${5:-52428800}" status=0
+	local err written max="${5:-52428800}" status=0
 
 	: >"$out_file"
 	if ! rc_forge_glab_admits "$host" "$owner" "$repo"; then
 		echo "the merge request's project or host is not one glab may be asked about"
 		return 1
 	fi
+	# shellcheck disable=SC2312 # the caller sets pipefail, so glab's status is
+	# the pipeline's.
 	err=$({ rc_forge_glab 30 "$host" mr diff "$mr_number" -R "${host}/${owner}/${repo}" --raw 2>&3 |
 		head -c "$((max + 1))" >"$out_file"; } 3>&1) || status=$?
 	# Cut short by `head`, glab fails on the closed pipe. That is the size.
-	[[ "$status" -ne 0 ]] && (($(wc -c <"$out_file") <= max)) || return 0
+	written=$(wc -c <"$out_file")
+	[[ "$status" -ne 0 ]] && ((written <= max)) || return 0
 	: >"$out_file"
 	rc_why_failed "glab mr diff" "$status" 30 "$err"
 	return 1

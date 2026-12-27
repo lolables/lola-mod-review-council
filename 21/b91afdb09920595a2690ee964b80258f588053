@@ -1,0 +1,40 @@
+module/tests/test-rc-prepare-pr-diff.sh
+  s_57985ffd7f6f64::t_036ffe2530c502 419-435,499-538
+  s_57985ffd7f6f64::t_e21a3144d0ce59 539
+README.md
+  s_57985ffd7f6f64::t_5ed24e985e9d93 512-513,550-552,558
+module/skills/review-council/references/forge-adapters.md
+  s_57985ffd7f6f64::t_5ed24e985e9d93 35-36,666-669
+module/skills/review-council/scripts/lib/prepare-links.sh
+  s_57985ffd7f6f64::t_5ed24e985e9d93 79
+module/skills/review-council/scripts/rc-clone-target.sh
+  s_57985ffd7f6f64::t_5ed24e985e9d93 580-581,594-595,622-623,644-649,780-782
+module/skills/review-council/SKILL.md
+  s_57985ffd7f6f64::t_5ed24e985e9d93 332-334
+module/skills/review-council/scripts/lib/prepare-config.sh
+  s_57985ffd7f6f64::t_5ed24e985e9d93 654-655
+module/skills/review-council/scripts/lib/prepare-target.sh
+  s_57985ffd7f6f64::t_5ed24e985e9d93 215-221
+module/skills/review-council/scripts/rc-lib.sh
+  s_57985ffd7f6f64::t_5ed24e985e9d93 513
+module/tests/test-rc-clone-target.sh
+  s_57985ffd7f6f64::t_036ffe2530c502 1042-1044
+module/skills/review-council/scripts/lib/forge/gitlab.sh
+  s_57985ffd7f6f64::t_5ed24e985e9d93 16-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21b91afdb09920595a2690ee964b80258f588053",
+  "prompts": {},
+  "sessions": {
+    "s_57985ffd7f6f64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a67ca73e-980c-4a1f-b068-505977f35b15",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

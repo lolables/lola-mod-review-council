@@ -308,7 +308,8 @@ for where in clone in_place; do
 		git config uploadpack.allowAnySHA1InWant true
 	)
 	write_fake_gh "$ghbin"
-	aim_gh "$ghbin" "$fixture" "$(git -C "$fixture" rev-parse main)"
+	merge_base=$(git -C "$fixture" rev-parse main)
+	aim_gh "$ghbin" "$fixture" "$merge_base"
 	if [[ "$where" == "clone" ]]; then
 		make_fixture_git "$gitbin" "$fixture"
 		rm -f "$gitbin/gh"
@@ -534,12 +535,14 @@ script=$(
 	sed 1d "$gitbin/git"
 )
 printf '%s\n' "$script" >"$gitbin/git"
-aim_gh "$ghbin" "$fixture" "$(git -C "$fixture" rev-parse main~60)"
+merge_base=$(git -C "$fixture" rev-parse main~60)
+aim_gh "$ghbin" "$fixture" "$merge_base"
 result=$(prepare_url "$outside" "$ghbin" "$gitbin")
 assert_json_field "$result" "status" "skip" "a shallow clone and a refused diff stop the review"
 message=$(jq -r '.message // empty' <<<"$result")
+ghbin_real=$(cd "$ghbin" && pwd -P)
 assert_match_count "$message" "1" "a shallow clone: the message names the cache entry to delete" \
-	-F "as the cached clone is shallow. Nothing was reviewed. Delete $(cd "$ghbin" && pwd -P)/cache/review-council/clones/github.com+acme+widgets and re-run the review to clone its history."
+	-F "as the cached clone is shallow. Nothing was reviewed. Delete ${ghbin_real}/cache/review-council/clones/github.com+acme+widgets and re-run the review to clone its history."
 shallow=$(mktemp -d)
 git clone -q --depth 5 "file://$fixture" "$shallow/w"
 git -C "$shallow/w" remote set-url origin https://github.com/acme/widgets.git
@@ -589,13 +592,8 @@ silence|gh pr view exited 7|Run 'gh pr view 7 -R acme/widgets' to see the proble
 CASES
 # No gh at all: a PATH holding everything else.
 nogh=$(mktemp -d)
-IFS=: read -ra path_dirs <<<"$PATH"
-for ((k = ${#path_dirs[@]} - 1; k >= 0; k--)); do
-	for tool in "${path_dirs[$k]}"/*; do
-		[[ "${tool##*/}" == "gh" || ! -x "$tool" ]] || ln -sf "$tool" "$nogh/${tool##*/}"
-	done
-done
-result=$(cd "$outside" && PATH="$nogh" AGENTS_DIR="$AGENTS" XDG_CACHE_HOME="$ghbin/cache" \
+masked=$(path_without_command gh "$nogh")
+result=$(cd "$outside" && PATH="$masked" AGENTS_DIR="$AGENTS" XDG_CACHE_HOME="$ghbin/cache" \
 	bash "$SCRIPT" --scope url --scope-value https://github.com/acme/widgets/pull/7 --mode code 2>/dev/null)
 assert_json_field "$result" "message" \
 	"Reading pull request #7 of acme/widgets needs gh, which is not installed. Nothing was reviewed. Install it from https://cli.github.com, run 'gh auth login', then re-run the review." \

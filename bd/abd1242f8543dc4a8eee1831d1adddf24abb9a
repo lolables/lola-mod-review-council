@@ -1,0 +1,40 @@
+module/tests/test-rc-assemble-prompts.sh
+  s_1a698ffbb81ff2::t_ad2b6152adbb76 772-809
+module/skills/review-council/phases/disposition.md
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 7-9
+README.md
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 489-491
+module/skills/review-council/scripts/lib/prepare-context.sh
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 191-193,506,531-533
+module/skills/review-council/scripts/rc-assemble-prompts.sh
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 215,424-428
+module/tests/test-rc-prepare-conversation.sh
+  s_1a698ffbb81ff2::t_6e152ce73b91cf 1065
+docs/dev/pipeline.md
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 453-454
+module/skills/review-council/phases/delegate.md
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 279,425
+module/skills/review-council/references/forge-adapters.md
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 71-72
+.taskfiles/scripts/mutate-check.sh
+  s_1a698ffbb81ff2::t_bfee7fc5d546c5 2342-2348
+  s_1a698ffbb81ff2::t_6e152ce73b91cf 491,646
+module/tests/test-rc-doc-guards.sh
+  s_1a698ffbb81ff2::t_ad2b6152adbb76 143-147,170,208,3353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bdabd1242f8543dc4a8eee1831d1adddf24abb9a",
+  "prompts": {},
+  "sessions": {
+    "s_1a698ffbb81ff2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b793248d-1d04-450a-9167-d2efa4d3f58d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

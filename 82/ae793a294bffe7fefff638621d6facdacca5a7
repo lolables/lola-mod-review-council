@@ -1,0 +1,25 @@
+module/agents/divisor-sre-code.md
+  s_1a698ffbb81ff2::t_753cd8eaf6433c 121-122,170,177,214
+module/agents/divisor-sre-spec.md
+  s_1a698ffbb81ff2::t_7477b357eb1000 94
+module/skills/review-council/references/severity.md
+  s_1a698ffbb81ff2::t_9d7a8aefa9f453 37-42
+module/tests/test-rc-doc-guards.sh
+  s_1a698ffbb81ff2::t_71a64901911d61 4049-4072
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82ae793a294bffe7fefff638621d6facdacca5a7",
+  "prompts": {},
+  "sessions": {
+    "s_1a698ffbb81ff2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b793248d-1d04-450a-9167-d2efa4d3f58d",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

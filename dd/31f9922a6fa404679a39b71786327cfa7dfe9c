@@ -1,0 +1,39 @@
+module/skills/review-council/references/forge-adapters.md
+  s_57985ffd7f6f64::t_10b7677080dda7 666,671-693
+  s_57985ffd7f6f64::t_0efb88204ada5a 694
+module/tests/test-rc-prepare-framework.sh
+  s_57985ffd7f6f64::t_3df9001b5dc0c9 56
+module/skills/review-council/scripts/rc-clone-target.sh
+  s_57985ffd7f6f64::t_10b7677080dda7 98-114,116-166,716-717,728-730,826-829,841-849
+  s_57985ffd7f6f64::t_aa2057f2134a7b 115
+  s_57985ffd7f6f64::t_0d0fae2a000e1a 850-851
+module/tests/test-rc-prepare-config-source.sh
+  s_57985ffd7f6f64::t_3df9001b5dc0c9 58
+module/tests/helpers.sh
+  s_57985ffd7f6f64::t_10b7677080dda7 480-486
+module/tests/test-rc-clone-target.sh
+  s_57985ffd7f6f64::t_aa2057f2134a7b 2005-2009
+  s_57985ffd7f6f64::t_3df9001b5dc0c9 1542,1551-1553,1656-1660,1993-2004,2010-2112
+  s_57985ffd7f6f64::t_10b7677080dda7 62-69,312,406,1929
+  s_57985ffd7f6f64::t_426e06458d9bc8 2113
+module/tests/test-rc-prepare-pr-diff.sh
+  s_57985ffd7f6f64::t_10b7677080dda7 54
+README.md
+  s_57985ffd7f6f64::t_10b7677080dda7 512-519
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dd31f9922a6fa404679a39b71786327cfa7dfe9c",
+  "prompts": {},
+  "sessions": {
+    "s_57985ffd7f6f64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a67ca73e-980c-4a1f-b068-505977f35b15",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

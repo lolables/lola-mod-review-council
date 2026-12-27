@@ -3399,10 +3399,15 @@ echo "Test: SKILL.md Step 2.6 runs the assembler stage between Step 2.5 and Step
 rc205_prep=$(grep -n '^### Step 2.6: DISPATCH PREPARATION (scripted, all efforts)$' "$SKILL_MD" | cut -d: -f1)
 rc205_gates=$(grep -n '^### Step 2.5: ' "$SKILL_MD" | cut -d: -f1)
 rc205_deleg=$(grep -n '^### Step 3: ' "$SKILL_MD" | cut -d: -f1)
+rc205_section=""
 if [[ -n "$rc205_prep" && -n "$rc205_gates" && -n "$rc205_deleg" ]] &&
-	((rc205_gates < rc205_prep && rc205_prep < rc205_deleg)) &&
-	sed -n "${rc205_prep},$((rc205_deleg - 1))p" "$SKILL_MD" | grep -qF 'rc-assemble-prompts.sh' &&
-	sed -n "${rc205_prep},$((rc205_deleg - 1))p" "$SKILL_MD" | grep -qF 'rc-prepare-dispatch.sh'; then
+	((rc205_gates < rc205_prep && rc205_prep < rc205_deleg)); then
+	# Held in a variable, not piped: grep -q stops at its first match, and a sed
+	# still writing then dies of SIGPIPE, which pipefail reports as no match.
+	rc205_section=$(sed -n "${rc205_prep},$((rc205_deleg - 1))p" "$SKILL_MD")
+fi
+if grep -qF 'rc-assemble-prompts.sh' <<<"$rc205_section" &&
+	grep -qF 'rc-prepare-dispatch.sh' <<<"$rc205_section"; then
 	echo "  PASS: Step 2.6 runs the prompt assembler between Steps 2.5 and 3"
 	PASS=$((PASS + 1))
 else

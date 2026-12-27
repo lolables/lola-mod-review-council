@@ -1,0 +1,33 @@
+.taskfiles/scripts/mutate-check.sh
+  s_79ca2143afe854::t_fc4ed198120c2f 2382
+module/skills/review-council/scripts/lib/forge/github.sh
+  s_79ca2143afe854::t_101c3cf9d15065 137,142-143,146-147
+module/skills/review-council/scripts/lib/forge/gitlab.sh
+  s_79ca2143afe854::t_71b07f346d4fa0 163,170-171,175-176
+module/skills/review-council/scripts/lib/prepare-repo.sh
+  s_79ca2143afe854::t_b7d4f76543c8c1 304-305
+module/skills/review-council/scripts/lib/prepare-target.sh
+  s_79ca2143afe854::t_989702a98e5bfe 241-242,279-280,316-317
+module/skills/review-council/scripts/rc-clone-target.sh
+  s_79ca2143afe854::t_2101dbe09fbbaf 114,116-117,692-695,796-797,818-819,875-877
+module/tests/test-rc-clone-target.sh
+  s_79ca2143afe854::t_a9b0c13260d8fe 2091-2094,2203-2204
+module/tests/test-rc-forge-adapters.sh
+  s_79ca2143afe854::t_1dad953737f82d 801
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e3765af3acf9692508a695292afdbf8dac9785dc",
+  "prompts": {},
+  "sessions": {
+    "s_79ca2143afe854": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00335633-3896-4a41-b3c3-3977c8778791",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

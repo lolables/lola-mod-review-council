@@ -4050,6 +4050,30 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+# RC-342: rc-prepare.sh answered "No changes to review" to an expired login, a
+# wrong PR number and a dead network alike, and four council rounds on the code
+# beside it said nothing: the Operator asked whether a message was actionable,
+# not whether it was true. A failure passed off as an empty result is HIGH, for
+# the reviewer and for the arbiter; a certain failure reached slowly is MEDIUM.
+echo "Test: the Operator checks for failures reported as empty results, and for failing fast (RC-342)"
+rc342_missing=""
+rc342_criteria=$(awk '/^### 5\. Runtime Observability/ { on = 1; next } on && /^### / { exit } on' "$rc338_md")
+grep -qF 'Failure never reported as success, empty result' <<<"$rc342_criteria" || rc342_missing+=" [divisor-sre-code.md: no false-success check]"
+grep -qF 'Fails fast' <<<"$rc342_criteria" || rc342_missing+=" [divisor-sre-code.md: no fail-fast check]"
+grep -qE '^[|] Failure reported as success,.*[|] HIGH +[|]$' "$rc338_md" || rc342_missing+=" [divisor-sre-code.md: no HIGH row]"
+grep -qE '^[|] Certain failure reached slowly.*[|] MEDIUM +[|]$' "$rc338_md" || rc342_missing+=" [divisor-sre-code.md: no MEDIUM row]"
+grep -qF 'forbid reporting a failure as success' <<<"$rc339_sre_flat" || rc342_missing+=" [divisor-sre-spec.md: no false-success check]"
+rc342_op_high=$(rc341_cell HIGH 4)
+grep -qF 'failure reported as success' <<<"$rc342_op_high" || rc342_missing+=" [severity.md: not an Operator HIGH example]"
+grep -qF 'reached slowly' <<<"$rc341_op_medium" || rc342_missing+=" [severity.md: not an Operator MEDIUM example]"
+if [[ -z "$rc342_missing" ]]; then
+	echo "  PASS: false success is HIGH and slow failure MEDIUM, in the persona and the severity pack"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL:$rc342_missing"
+	FAIL=$((FAIL + 1))
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

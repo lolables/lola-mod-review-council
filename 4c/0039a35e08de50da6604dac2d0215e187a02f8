@@ -1,0 +1,45 @@
+scripts/lib/prs.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 210-214,288,295-296,406-416
+module/tests/test-review-open-prs.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 114,1007-1010,1014-1025,1027-1061
+  s_8f7f221b633e99::t_519f744bebfe67 1026
+  s_8f7f221b633e99::t_6a61e7b7260f91 1062
+  s_8f7f221b633e99::t_b379d4fbab2949 110-113,1011-1013
+module/tests/test-scripts-forge-gitlab.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 99-102
+  s_8f7f221b633e99::t_519f744bebfe67 425-457
+  s_8f7f221b633e99::t_59164f0675e2dc 424
+scripts/review-open-prs.sh
+  s_8f7f221b633e99::t_c670b9be5abcfe 824-825,863,1125-1127
+  s_8f7f221b633e99::t_dcd865da67816a 806,810,813,815-823
+  s_8f7f221b633e99::t_5df09daf25a8ea 201-204,800-805,807-809,811-812,814
+docs/batch-reviewing-prs.md
+  s_8f7f221b633e99::t_5df09daf25a8ea 370-384,386-388
+  s_8f7f221b633e99::t_b379d4fbab2949 385
+scripts/lib/forge-gitlab.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 269-302
+module/tests/test-scripts-lib.sh
+  s_8f7f221b633e99::t_dccef2416a90a4 767
+  s_8f7f221b633e99::t_b379d4fbab2949 284,742-749,751-765
+  s_8f7f221b633e99::t_5df09daf25a8ea 285-287,740-741,750,766,768
+scripts/lib/forge-github.sh
+  s_8f7f221b633e99::t_875a406419007c 199-201
+  s_8f7f221b633e99::t_b379d4fbab2949 178-182,185-191,193-194
+  s_8f7f221b633e99::t_5df09daf25a8ea 165-166,174-177,183-184,192,195-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4c0039a35e08de50da6604dac2d0215e187a02f8",
+  "prompts": {},
+  "sessions": {
+    "s_8f7f221b633e99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67c9e307-8f08-4d1d-b249-d34efe9a6e2d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

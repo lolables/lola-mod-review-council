@@ -260,7 +260,10 @@ flowchart TD
 11. **Verify** — verify evidence quotes exist in cited files, give agents one correction round for fixable errors,
    strip fabricated findings, deduplicate, then dispatch the arbiter once over the survivors. Writes the canonical
    `verdicts/findings.json`. The arbiter (`agents/review-council-arbiter.md`) calibrates severity and runs the
-   validation gate in one reply; `rc-apply-validation.sh` applies it by finding id. Calibration lowers to MEDIUM a
+   validation gate in one reply; `rc-apply-validation.sh` applies it by finding id. It also repairs or retracts a finding whose
+   text is still garbled after its reviewer was asked to resend, and for that alone it runs at `quick` effort. A HIGH or
+   CRITICAL finding is never retracted as unreadable: it keeps its severity under a fixed "could not be read" text,
+   because dropping it would turn the reviewer's verdict into APPROVE. Calibration lowers to MEDIUM a
    HIGH or CRITICAL whose `impact` names no affected party and mechanism, and a Guard scope-creep HIGH that adds no
    trust surface, commits no contract others build on, and is mentioned in the PR/MR description (or was reviewed
    without one). Criteria live in the run's severity pack (`references/severity.md` unless a project or user pack

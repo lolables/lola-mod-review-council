@@ -107,11 +107,16 @@ b. Apply calibration rules below. Each severity change (the no-tests rule below 
 
 ## Validation
 
-Validation performs checks mechanical verification cannot: identifier grounding, logical soundness, holistic judgment. For each finding:
+Validation performs checks mechanical verification cannot: identifier grounding, logical soundness, readability, holistic judgment. For each finding:
 
 1. **Identifier verification**: Are all identifiers mentioned in the description and recommendation (variable names, function names, file names, target names) real? `grep` for each one. If an identifier does not exist in the codebase, the finding may be based on a hallucinated name.
 2. **Logical soundness**: Does the evidence actually support the conclusion in the description? Read the surrounding context in the file — does the finding still hold when you see the full picture, not just the quoted excerpt?
 3. **Severity appropriateness**: Does the severity, after calibration above, match the severity pack definitions? Apply the boundary test: CRITICAL = immediate concrete harm, HIGH = likely near-term problems. HIGH/CRITICAL requires `impact` to name a concrete consequence.
+
+4. **Readability**: Can a maintainer tell what each of `title`, `description`, `recommendation` and `impact` claims? Garbled text (cut off, spliced, looping, stray tokens or another language mid-sentence, text belonging to another field) must not reach the report. Clumsy or terse is not garbled: leave it.
+   - The evidence and surrounding source show what was meant: **CORRECTED**, rewriting only the garbled field in plain words, claiming no more than source supports. `reason` quotes the unreadable part. A garbled `impact` on a HIGH/CRITICAL finding needs `severity` beside it in `corrections`, unchanged if it still holds. A garbled `impact` on a finding that is, or that you calibrate to, MEDIUM/LOW: set `impact` to `null`. It is optional there, and rewriting it is rejected.
+   - They do not, and finding is HIGH/CRITICAL: **CORRECTED**, never RETRACTED. Unreadable is not refuted, and retraction would lift reviewer's block. Keep filed `severity`; downgrade rules above that judge `impact` do not apply to text nobody can read. In `corrections` send `severity` unchanged and replace each unreadable field with fixed text: `title` "Blocking finding whose explanation could not be read"; `description` "The reviewer flagged this line as blocking, but the explanation could not be read. Check the cited line by hand."; `recommendation` "Read the cited line and decide whether it is a problem."; `impact` "Unknown: the reviewer's text could not be read." `reason` quotes the unreadable text.
+   - They do not, and finding is MEDIUM/LOW: **RETRACTED**, `evidence` quoting the unreadable text, then the cited line, and stating that the line does not show what was claimed. Never guess a meaning.
 
 **Evidence discipline**: For every claim you make, quote what you read or show the grep output that supports it. Do not assert "I checked and it's fine" without showing your work.
 
@@ -129,7 +134,7 @@ Calibration and validation of one finding share one outcome. A finding needing a
 For each finding, decide one of:
 
 - **CONFIRMED** — accurate as stated, severity included. `reason` says briefly what you verified.
-- **CORRECTED** — real, but details are wrong. `corrections` holds only the fields you change, from `severity`, `line`, `title`, `description`, `recommendation`, `impact`; `reason` quotes the evidence for the change. `impact` is correctable only with a `severity` correction to HIGH/CRITICAL, and raising a finding with no `impact` to HIGH/CRITICAL requires one: who is hurt, and how, if it merges as-is.
+- **CORRECTED** — real, but details are wrong. `corrections` holds only the fields you change, from `severity`, `line`, `title`, `description`, `recommendation`, `impact`; `reason` quotes the evidence for the change. `impact` is correctable only with a `severity` correction to HIGH/CRITICAL, or to `null` when garbled on a finding that is or becomes MEDIUM/LOW (Readability above); raising a finding with no `impact` to HIGH/CRITICAL requires one: who is hurt, and how, if it merges as-is.
 - **RETRACTED** — not supported by the source. `reason` says why it is unsupported; `evidence` quotes what you read or the grep output that contradicts it.
 
 `reason` is required for every outcome.

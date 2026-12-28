@@ -61,7 +61,10 @@ frontmatter: hosts that expose no temperature control simply ignore it.
 An eleventh agent file, `review-council-arbiter.md`, is not a reviewer. Once the reviewers' findings are verified and
 merged, the arbiter makes one pass over the survivors: it calibrates each finding's severity against the severity pack,
 then checks what the evidence check cannot — that the identifiers exist, that the evidence supports the conclusion, and
-that the severity fits. Every severity change it makes is recorded with its reason. Its name sits outside the
+that the severity fits. Every severity change it makes is recorded with its reason. It also repairs or drops a finding
+whose text came back garbled. The council asks the reviewer to resend first; if the text is still unreadable, the
+arbiter runs even in a quick review, so it is not published. A high or critical finding is never dropped for this: it
+still blocks, with a note that its explanation could not be read. Its name sits outside the
 `divisor-*` prefix so reviewer discovery never dispatches it as a persona. If your AI tool cannot dispatch an agent by
 name, the council inlines the arbiter's file into a generic subagent instead.
 
@@ -323,7 +326,7 @@ anywhere in the command; leave it out and you get `standard`.
 
 | Tier       | What it does                                                                        |
 |------------|-------------------------------------------------------------------------------------|
-| `quick`    | One pass over the whole changeset. Skips the correction round, severity calibration, consolidation and the narrative; never offers to iterate |
+| `quick`    | One pass over the whole changeset. Skips the correction round, consolidation, the narrative and, unless a finding's text is unreadable, severity calibration; never offers to iterate |
 | `standard` | The default. Full verification and report; up to 3 fix-and-re-review iterations      |
 | `deep`     | Splits the changeset into subsystems and dispatches reviewers per subsystem, after pricing the fan-out; up to 5 iterations |
 

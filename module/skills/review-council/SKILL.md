@@ -222,13 +222,14 @@ stateDiagram-v2
     Extract --> [*]: nothing_to_do, none held (stop)
     Extract --> Verify: ok
     Verify --> Override: effort=quick
+    Verify --> Validate: effort=quick & a finding still garbled
     Verify --> Render: nothing_to_do (no findings file)
     Verify --> Correction: correctable>0
     Verify --> Consolidate: correctable=0
     Correction --> Correction: correction_error (fix corrections.json)
     Correction --> Consolidate
     Consolidate --> [*]: consolidate_error (stop)
-    Consolidate --> Validate: verified>0 & not all LOW (arbiter calibrates + validates)
+    Consolidate --> Validate: verified>0 & (not all LOW or one garbled) (arbiter calibrates + validates)
     Consolidate --> Override: nothing to validate
     Validate --> Override
     Override --> Recompute: ok or nothing_to_do
@@ -992,7 +993,10 @@ procedures. Run these in this order:
 
 **Effort-conditional behavior:**
 - **quick**: Skip correction round, cross-agent consolidation, arbiter
-  (severity calibration and validation gate). Run only `rc-verify-evidence.sh`
+  (severity calibration and validation gate). Exception: a verified finding still
+  garbled after its reviewer's one re-dispatch brings the arbiter back, over all
+  verified findings, before the severity override (verify.md "When to Skip").
+  Otherwise run only `rc-verify-evidence.sh`
   (mechanical evidence check), then `rc-apply-severity-override.sh`, then
   `rc-recompute-verdicts.sh`.
   Proceed directly to Step 5, skipping Step 4.5 (Disposition) — its own

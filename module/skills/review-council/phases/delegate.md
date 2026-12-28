@@ -460,7 +460,37 @@ missing from the response you still hold; a response already returned is never
 a reason to re-dispatch. Only a reviewer that crashed or timed out without
 returning anything may lack a file.
 
-Then run `scripts/rc-extract-verdict.sh ${session_dir}` to extract and
+### Garbled replies
+
+No script can tell whether prose makes sense. You can: read the title,
+description, recommendation and impact of every finding, before running the
+extractor. Garbled means a reader
+cannot tell what is claimed: a sentence cut off or spliced into another, words
+missing or repeated in a loop, stray tokens, markup or another language in the
+middle, a field holding text that belongs to a different one. Clumsy, terse or
+wrong is not garbled: wording is not yours to improve, and accuracy is verified
+later. Code, identifiers and quoted source are never garbled for looking odd.
+
+1. **Suspect your copy first.** Compare the file with the response you received.
+   Where they differ, write the file again, exactly. Never retype, compact,
+   reindent or shorten a response: retyping is how text gets garbled.
+2. **The response itself is garbled:** re-dispatch that agent once, resuming it
+   where the host can, saying which field cannot be read and asking for the whole
+   reply again. This is its one re-dispatch: an `extract_error` on the new reply is
+   treated as a second failure.
+3. **Still garbled:** never fix it yourself and never guess what was meant. Keep
+   the verdict; the arbiter repairs or retracts an unreadable finding, and keeps a HIGH/CRITICAL one blocking
+   (`review-council-arbiter.md` "Readability"). It then runs over all verified
+   findings whatever the effort or severities (`verify.md` "When to Skip"): an
+   unreadable finding would otherwise be published. Only if the arbiter cannot run
+   at all, name the finding in `verification.txt` and to the user as unreadable.
+
+Record each case in `verification.txt`: agent, field, and whether the copy or the
+response was at fault.
+
+### Extraction
+
+Run `scripts/rc-extract-verdict.sh ${session_dir}` to extract and
 schema-validate each agent's fenced ```json block into `verdicts/{agent-name}.json`.
 Every stage script exits 0 whatever its status, so branch on the `status`
 below — never chain the next stage with `&&`.

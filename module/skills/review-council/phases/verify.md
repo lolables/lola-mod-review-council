@@ -572,7 +572,8 @@ Log the outcome in `verification.txt`:
 
 ## Step 4 — Arbiter: Calibration and Validation Gate
 
-**Effort gate:** If effort is `quick`, skip this step entirely.
+**Effort gate:** If effort is `quick`, skip this step entirely, unless a finding is
+still garbled ("When to Skip" below).
 
 One dispatch of the arbiter agent judges every surviving finding: calibrates
 its severity against the severity pack, then validates what mechanical checks
@@ -727,7 +728,9 @@ Log each `provenance.calibrated_from` entry to Step 5 — SEVERITY CALIBRATION:
 Verdict changes are Step 6's job: if every finding from an agent whose verdict
 was REQUEST CHANGES is retracted, Step 6's script upgrades the verdict.
 
-Record retracted findings as false positive patterns in learnings (same as stripped-findings logic in report phase).
+Record retracted findings as false positive patterns in learnings (same as stripped-findings logic in report phase), except an unreadable-finding strip (below): nothing showed it false.
+
+A HIGH/CRITICAL finding kept with "could not be read" text (`review-council-arbiter.md` "Readability") still blocks. Name it to user: agent, file, line.
 
 ### Judging Validator Retractions
 
@@ -737,7 +740,13 @@ checked and it's not there") is not evidence. If it is an assertion, or quotes
 text that does not contradict the finding, add its id to `--dispute` when
 running the script. The script then keeps the finding instead of retracting it.
 
-One exception: an **unverifiable-claim strip** — the arbiter's calibration rule
+Two exceptions. An **unreadable-finding strip**, MEDIUM or LOW only: the finding's text is garbled and
+its cited line does not show what was meant, so nothing can contradict it. Its
+`evidence` quotes the unreadable text and the cited line. Accept it when you cannot
+tell what the quoted text claims either; dispute it when you can. Always dispute one
+for a HIGH or CRITICAL finding: a block is not lifted because its text was lost.
+
+The other: an **unverifiable-claim strip** — the arbiter's calibration rule
 for a HIGH/CRITICAL resting only on outside-world state (current versions,
 release calendars, registry state, a live CVE). Nothing in the repository can
 contradict such a claim, so its `evidence` instead quotes the finding's sentence
@@ -759,6 +768,11 @@ dispute it when the finding also cites in-repo behaviour the strip ignores.
 Skip validation gate if:
 - Zero findings survived to this point (nothing to validate).
 - All surviving findings LOW severity (validation cost exceeds value).
+
+**Never skip it while a verified finding is still garbled** after its reviewer's
+one re-dispatch (`delegate.md` "Garbled replies"), at `quick` effort included. Run
+Step 4 over every verified finding, as at `standard`; the other steps `quick` skips
+stay skipped.
 
 ---
 

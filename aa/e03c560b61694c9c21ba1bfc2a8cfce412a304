@@ -1,0 +1,41 @@
+module/skills/review-council/phases/verify.md
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 575-576,768-771
+  s_8f7f221b633e99::t_0013609d80408c 740-745
+  s_8f7f221b633e99::t_92b4e415692997 772
+module/skills/review-council/SKILL.md
+  s_8f7f221b633e99::t_0013609d80408c 824-827
+  s_8f7f221b633e99::t_c45f477f23716c 1036-1039
+module/skills/review-council/references/pipeline-states.md
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 44
+module/tests/test-rc-doc-guards.sh
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 4088-4089
+  s_8f7f221b633e99::t_78b2a2db049c5c 4081-4082
+  s_8f7f221b633e99::t_0013609d80408c 4077-4080,4083-4087,4090-4092
+module/agents/review-council-arbiter.md
+  s_8f7f221b633e99::t_0013609d80408c 110,116-118
+  s_8f7f221b633e99::t_36713405c0a76a 119
+module/skills/review-council/phases/report.md
+  s_8f7f221b633e99::t_0013609d80408c 199-203
+module/skills/review-council/phases/delegate.md
+  s_8f7f221b633e99::t_0013609d80408c 459-478,483-489
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 479-482
+README.md
+  s_8f7f221b633e99::t_0013609d80408c 366-367
+  s_8f7f221b633e99::t_c9cb9bc9792f7e 64-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aae03c560b61694c9c21ba1bfc2a8cfce412a304",
+  "prompts": {},
+  "sessions": {
+    "s_8f7f221b633e99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67c9e307-8f08-4d1d-b249-d34efe9a6e2d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

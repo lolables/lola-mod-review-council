@@ -282,7 +282,15 @@ Without `gh`, the Curator reports gaps as review findings instead.
 /review-council HEAD         # review only the latest commit
 /review-council src/auth.go  # review named files, tracked or not
 /review-council deep 42      # review PR #42 at the deep effort tier
+/review-council 42 -> focus on error handling   # tell the reviewers what to look at
 ```
+
+Whatever follows `->` is a review instruction, and every reviewer gets it as you
+wrote it. It can point them at an area or rule a topic out, but it cannot change
+the evidence or severity rules. The verdict says that instructions were given,
+not what they were. Reviewers are told not to repeat them in a finding, but that
+is an instruction to a model, so do not put secrets in them. For a batch run, see
+[Adding run-specific guidance](docs/batch-reviewing-prs.md#adding-run-specific-guidance).
 
 Naming a file reviews that file whatever git makes of it — untracked, ignored,
 or committed and unmodified. Naming a directory keeps its other meaning: it
@@ -413,6 +421,9 @@ block, written by scripts rather than by the model:
   only the head.
 - **Rules**: the constitution and the project packs the review ran under, or
   `none`.
+- **Instructions**: "additional instructions were provided", when you gave
+  review instructions (see [Quick Start](#quick-start)). The line never says what
+  they were, and without any it is left out.
 - **Council version**: the installed council that ran the review: `vX.Y.Z` for
   an install from a release, `unreleased, after vX.Y.Z` (or `unreleased, before
   the first release`) for an install from `main`, and `unknown` when the

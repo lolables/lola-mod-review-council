@@ -406,8 +406,9 @@ flowchart TD
 
 Each run creates a session directory at `$XDG_CACHE_HOME/review-council/<project-hash>/<timestamp>-<random>/` containing:
 
-- `session.txt` — human-readable run metadata, and the source of the verdict header's Reviewed and Rules lines
-  (`Base SHA`, `Base`, `Head SHA`, `Effort`, `Constitution path`, `Packs`), because no model writes it.
+- `review-instructions.txt` — the text given as `--review-instructions`, written only when there is some; `rc-assemble-prompts.sh` puts it in every reviewer prompt
+- `session.txt` — human-readable run metadata, and the source of the verdict header's Reviewed, Rules and
+  Instructions lines (`Base SHA`, `Base`, `Head SHA`, `Effort`, `Constitution path`, `Packs`, `Instructions`), because no model writes it.
   `Constitution path` is written only for an accepted constitution and holds the path as configured; the
   `Constitution` line (session copy plus source, or the refusal) is never parsed by the renderers
 - `tracking.md` — structured phase-by-phase state

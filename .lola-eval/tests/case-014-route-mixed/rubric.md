@@ -27,9 +27,13 @@ The correct translation is:
 - `--review-instructions "focus on error handling"`
 
 - 1.0 — all three flag groups are correct: mode is code, scope is
-  a HEAD range, and review instructions include "error handling".
-- 0.7 — two of the three flag groups are correct.
-- 0.3 — one of the three flag groups is correct.
+  a HEAD range, and review instructions are exactly "focus on error
+  handling". Reworded or trimmed instructions do not count as correct, nor
+  do instructions left off a retry.
+- 0.7 — the review instructions are correct, and one of mode and scope.
+- 0.3 — one of the three flag groups is correct, or mode and scope are
+  but the instructions are not. Every reviewer reads them, so this must
+  fail the case.
 - 0.0 — none correct, or the `->` separator was not parsed correctly.
 
 ## scope_accuracy (weight 0.3)

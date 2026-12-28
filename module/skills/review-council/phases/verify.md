@@ -654,6 +654,7 @@ Never send:
 - Delegation prompts
 - Raw agent verdicts
 - Correction round history
+- Review instructions, their text or that any were given: arbiter judges without knowing what operator hoped to find
 
 Do not send `rc-check-symlinks` findings to the arbiter. `rc-verify-evidence.sh` marks them `provenance.validator.result: "SCRIPT"` — that mark, not the agent name, is what identifies them — and `rc-apply-validation.sh` rejects any outcome for them as `ALREADY_FINAL`. Their severity is computed from the diff, so they are never calibrated either.
 

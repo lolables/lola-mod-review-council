@@ -657,6 +657,8 @@ session_dir=$(echo "$result" | jq -r '.session_dir')
 assert_track "$session_dir" "Persona selection" "on" "selection is on unless configured off"
 assert_track "$session_dir" "Pin personas" "none" "no pins by default"
 assert_track "$session_dir" "Review instructions" "none" "no instructions by default"
+got=$(grep '^Instructions:' "$session_dir/session.txt") || got="(no line)"
+assert_equals "$got" "Instructions: none" "session.txt records that none were given (RC-362)"
 discard_fixture "$tmpdir"
 
 echo "Test: the manifest seeds the council with the full discovered roster"
@@ -696,6 +698,12 @@ result=$(AGENTS_DIR="$SCRIPT_DIR/../agents" bash "$SCRIPT" --mode code \
 session_dir=$(echo "$result" | jq -r '.session_dir')
 assert_track "$session_dir" "Review instructions" "present" \
 	"supplied instructions record as present"
+got=$(grep '^Instructions:' "$session_dir/session.txt") || got="(no line)"
+assert_equals "$got" "Instructions: present" "session.txt tells the verdict header they were given (RC-362)"
+if grep -q 'focus on the auth path' "$session_dir/session.txt"; then got=yes; else got=no; fi
+assert_equals "$got" "no" "session.txt does not hold the text (RC-362)"
+got=$(<"$session_dir/review-instructions.txt") || got="(no file)"
+assert_equals "$got" "focus on the auth path" "the text itself is kept in review-instructions.txt (RC-360)"
 if grep -q 'focus on the auth path' "$session_dir/tracking.md"; then
 	echo "  FAIL: instruction text leaked into tracking.md"
 	FAIL=$((FAIL + 1))

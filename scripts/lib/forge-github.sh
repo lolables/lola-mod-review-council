@@ -162,13 +162,41 @@ forge_commit_emails() {
 # about the PR's current review state, not about the commit that state was
 # reached on. GitHub keeps an approval across later pushes unless the branch is
 # protected with "dismiss stale approvals", so a PR approved and then pushed to
-# still reports APPROVED here and is still skipped. That is the flag doing what
-# it says; a run that wants those commits looked at leaves it off.
+# still reports APPROVED here and is still skipped. forge_approval_covers tells
+# the two apart, so the plan can name such a PR.
 forge_is_approved() {
 	local decision
 	decision="$(gh pr view "$1" --repo "$REPO" --json reviewDecision \
 		--jq '.reviewDecision // ""' 2>/dev/null || true)"
 	[[ "$decision" = "APPROVED" ]]
+}
+
+# forge_approval_covers <pr> <head-sha> -> `current` when a standing approval was
+# given on <head-sha>, `moved` when every one was given on another commit, or
+# `unknown` when that cannot be read.
+#
+# Anyone may approve a public PR, so only an approval from an account that can
+# push counts, or a stranger could approve the head to hide the notice. GraphQL
+# answers that directly. authorAssociation does not: a maintainer whose
+# organisation membership is private reads as CONTRIBUTOR. A dismissed approval
+# has another state, so it is not returned.
+forge_approval_covers() {
+	local reviews answer
+	# shellcheck disable=SC2016 # GraphQL variables, filled in by gh.
+	reviews="$(gh api graphql -f query='
+		query($owner: String!, $repo: String!, $pr: Int!) {
+			repository(owner: $owner, name: $repo) { pullRequest(number: $pr) {
+				reviews(last: 100, states: APPROVED) { nodes { authorCanPushToRepository commit { oid } } }
+			} }
+		}' -f owner="${REPO%%/*}" -f repo="${REPO#*/}" -F pr="$1" 2>/dev/null)" || reviews=""
+	answer="$(printf '%s' "$reviews" | jq -r --arg head "$2" '
+		[ .data.repository.pullRequest.reviews.nodes[]?
+			| select(.authorCanPushToRepository == true) | .commit.oid // "" ]
+		| if length == 0 then "unknown"
+		  elif any(.[]; . == $head) then "current"
+		  elif any(.[]; . == "") then "unknown"
+		  else "moved" end' 2>/dev/null)" || answer=""
+	printf '%s' "${answer:-unknown}"
 }
 
 # forge_pr_meta <pr> -> gh's {changedFiles, author, files} JSON, or empty on

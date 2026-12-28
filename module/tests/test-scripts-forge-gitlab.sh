@@ -96,6 +96,10 @@ case "$*" in
 	printf '%s' "${MOCK_APPROVALS:-}"
 	exit "${MOCK_APPROVALS_RC:-0}"
 	;;
+*/versions*)
+	printf '%s' "${MOCK_VERSIONS:-}"
+	exit "${MOCK_VERSIONS_RC:-0}"
+	;;
 */commits*)
 	printf '%s' "${MOCK_COMMITS:-}"
 	exit "${MOCK_COMMITS_RC:-0}"
@@ -416,6 +420,40 @@ export MOCK_APPROVALS='{"approved":false,"approved_by":[{"user":{"username":"bob
 check_approved no "an approver short of the rule is not approved"
 export MOCK_APPROVALS='{"approved":true,"approved_by":[{"user":{"username":"bob"}}]}' MOCK_APPROVALS_RC=1
 check_approved no "a failed lookup is not an approval"
+
+echo ""
+echo "Test: forge_approval_covers compares the approval with the push time"
+check_covers() { # want approvers versions-json label
+	local got
+	export MOCK_APPROVALS="{\"approved\":true,\"approved_by\":[$2]}" MOCK_VERSIONS="$3"
+	got=$(forge_approval_covers 9 headsha)
+	assert_equals "$got" "$1" "$4"
+}
+approver() { printf '{"user":{"username":"%s"},"approved_at":"%s"}' "${2:-lead}" "$1"; }
+reset_mocks
+export MOCK_USERS='[{"id":77}]' MOCK_MEMBER='{"access_level":40}'
+pushed='[{"id":2,"head_commit_sha":"headsha","created_at":"2026-01-02T12:00:00.500Z"},{"id":1,"head_commit_sha":"old","created_at":"2026-01-01T12:00:00.000Z"}]'
+after=$(approver 2026-01-02T13:00:00.000Z)
+before=$(approver 2026-01-01T13:00:00.000Z)
+shifted=$(approver 2026-01-02T13:00:00.000+02:00)
+check_covers current "$after" "$pushed" "approved after the last push"
+check_covers moved "$before" "$pushed" "approved between the pushes"
+check_covers current "$before,$after" "$pushed" "the newest approval decides"
+check_covers moved "$shifted" "$pushed" "time zones are honoured"
+check_covers unknown '{"user":{"username":"lead"}}' "$pushed" "an instance that reports no approval time"
+check_covers unknown "$after" '[]' "a head with no version yet"
+check_covers unknown "$after" '{"message":"404"}' "an error in place of the versions"
+export MOCK_VERSIONS_RC=1
+check_covers unknown "$after" "$pushed" "a failed lookup"
+unset MOCK_VERSIONS_RC
+export MOCK_MEMBER='{"access_level":20}'
+check_covers unknown "$after" "$pushed" "an approver who cannot push does not count"
+# The slash is refused before any lookup, so this approver alone cannot push.
+outsider=$(approver 2026-01-02T13:00:00.000Z out/sider)
+export MOCK_MEMBER='{"access_level":40}'
+check_covers moved "$before,$outsider" "$pushed" "nor hide a push made since a maintainer approved"
+unset MOCK_USERS MOCK_MEMBER
+unset MOCK_VERSIONS MOCK_VERSIONS_RC MOCK_APPROVALS
 
 echo ""
 echo "Test: forge_commit_emails"

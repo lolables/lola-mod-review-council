@@ -107,6 +107,11 @@ pr\ comment*)
 # GitHub's review decision, already reduced by --jq to the bare value. Silent
 # unless the test declared one via MOCK_DECISIONS, so an undeclared PR reads as
 # a lookup that answered nothing — the path that must fail open to reviewing.
+*authorCanPushToRepository*)
+	n="${args##*pr=}"
+	[[ -f "${MOCK_REVIEWS_DIR:-/nonexistent}/pr-$n.json" ]] || exit 1
+	cat "$MOCK_REVIEWS_DIR/pr-$n.json"
+	;;
 *--json\ reviewDecision*)
 	if [[ -n "${MOCK_DECISIONS_FILE:-}" ]] && [[ -f "${MOCK_DECISIONS_FILE}" ]]; then
 		awk -F'\t' -v pr="$3" '$1 == pr { print $2 }' "$MOCK_DECISIONS_FILE"
@@ -999,6 +1004,62 @@ run_case "__eof__" --repo acme/widgets
 assert_contains "$OUT" "Ignored (approved): 2" "a request without write access does not"
 MOCK_PERMS=""
 MOCK_DECISIONS=""
+
+echo ""
+echo "Test: an approved PR pushed to since is skipped, and named with its URL"
+reviews=$(mktemp -d)
+approval() { # pr commit
+	jq -n --arg c "$2" '{data: {repository: {pullRequest: {reviews: {nodes:
+		[{authorCanPushToRepository: true, commit: {oid: $c}}]}}}}}' >"$reviews/pr-$1.json"
+}
+RUN_ENV=(MOCK_REVIEWS_DIR="$reviews")
+MOCK_DECISIONS="2	APPROVED"
+approval 2 0ldc0de
+moved="Approved, then pushed to (skipped, new commits not reviewed):
+  #2  https://github.com/acme/widgets/pull/2
+  To review one: review-open-prs.sh <url> --run"
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "$moved" "the plan names it"
+assert_contains "$OUT" "Queue (1): 1[" "it stays out of the queue"
+run_case "yes" --repo acme/widgets --run
+assert_equals "$CALLS" 1 "only the other PR is reviewed"
+got=$(sed -n '/^PR #1: done/,$p' <<<"$OUT")
+assert_contains "$got" "$moved" "and it is named again once the run ends"
+
+echo ""
+echo "Test: an approval of the current head says nothing extra"
+approval 2 bbbbbbb
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "Ignored (approved): 2" "still ignored"
+assert_not_contains "$OUT" "pushed to" "and not named"
+
+echo ""
+echo "Test: commits the council already reviewed are not named"
+approval 2 0ldc0de
+write_comments 2 <<'JSON'
+{"comments":[{"author":{"login":"council"},"viewerDidAuthor":true,"isMinimized":false,"createdAt":"2026-01-01T00:00:00Z",
+"body":"## Review Council: APPROVE\n<!-- review-council:marker sha=bbbbbbb -->"}]}
+JSON
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "Ignored (approved): 2" "still ignored"
+assert_not_contains "$OUT" "pushed to" "and not named"
+reset_comments
+
+echo ""
+echo "Test: an approval that cannot be placed is reported as such"
+rm "$reviews/pr-2.json"
+run_case "__eof__" --repo acme/widgets
+assert_contains "$OUT" "Approved, but could not tell whether commits followed (skipped):
+  #2  https://github.com/acme/widgets/pull/2" "an unreadable answer is not silence"
+
+echo ""
+echo "Test: --include-approved asks nothing about approvals"
+approval 2 0ldc0de
+run_case "__eof__" --repo acme/widgets --include-approved
+assert_not_contains "$OUT" "pushed to" "no notice"
+rm -rf "$reviews"
+MOCK_DECISIONS=""
+RUN_ENV=()
 reset_comments
 
 # ---- A cutoff date for the batch ---------------------------------------------

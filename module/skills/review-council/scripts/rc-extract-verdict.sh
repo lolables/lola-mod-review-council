@@ -51,19 +51,6 @@ vdir="$session_dir/verdicts"
 	exit 0
 }
 
-# Extract the first fenced ```json ... ``` block from a file to stdout. A
-# leading UTF-8 byte-order mark is dropped first: it is an artifact of how the
-# file was written, and left in place it hides a fence on line 1. LC_ALL=C so
-# substr() counts the mark's three bytes rather than one character.
-extract_block() { # file
-	LC_ALL=C RC_BOM=$'\xef\xbb\xbf' awk '
-		NR == 1 && index($0, ENVIRON["RC_BOM"]) == 1 { $0 = substr($0, length(ENVIRON["RC_BOM"]) + 1) }
-		/^```json[[:space:]]*$/ && !inb { inb=1; next }
-		/^```[[:space:]]*$/ && inb { exit }
-		inb { print }
-	' "$1"
-}
-
 SCHEMA="$(cd "$(dirname "$0")/../references" && pwd)/verdict-schema.json"
 _warned_no_validator=0
 

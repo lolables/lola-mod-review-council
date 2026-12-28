@@ -438,6 +438,45 @@ so it narrows or steers the review as if you had typed it.
   the notes in it, the plan lists `Instructions: <file>`, and the `--run`
   confirmation names the file.
 
+## Asking whether each PR is a good idea
+
+`--direction brief` adds a private [direction brief](../README.md#is-this-a-good-idea) to every review in the batch and
+ends the run with one digest:
+
+```bash
+./scripts/review-open-prs.sh --direction brief --run
+```
+
+```
+DIRECTION: 14 reviewed, 1 worth a look, 12 fit, 1 incomplete
+
+WORTH A LOOK
+  #212  Add YAML export  https://github.com/acme/widgets/pull/212   [would have been put on hold]
+        Purpose:  no documented purpose found
+        For:      Users asked for it twice.
+        Concern:  JSON is the only supported format.
+                  README.md: "Output is JSON only, by design."
+
+INCOMPLETE
+  #203  https://github.com/acme/widgets/pull/203   no usable brief was recorded
+
+For an incomplete brief, see that PR's own log in ./.review-council-logs.
+Saved to ./.review-council-logs/direction-20261228T140300Z.log
+```
+
+PRs that fit appear only in the count, unless part of their brief was dropped because a quote could not be found. The
+digest is printed last whether or not every review succeeded, and the saved copy is updated after each PR, so an
+interrupted batch keeps what it had.
+
+Nothing in the digest is posted. "Would have been put on hold" marks a PR that duplicates a feature or contradicts a
+documented non-goal. No hold mode exists yet: the marker is there to show how often one would trigger, and the full
+council still ran. Every PR in the queue costs one extra agent.
+
+The reviews run the council installed for your agent CLI, not the one in this checkout. Before it asks you to confirm,
+`--run` checks every install the plan lists as `Council version:`. If one lacks the direction script or agent, the batch
+stops, having posted nothing, and names the missing file: update that install, or drop `--direction`. A dry run prints
+the same warning.
+
 ## `--run` asks before it edits anything
 
 Every review ends in a public comment on somebody's pull request, posted by the

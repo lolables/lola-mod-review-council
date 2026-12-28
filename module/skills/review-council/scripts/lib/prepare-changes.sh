@@ -378,5 +378,11 @@ else
 	fi
 fi
 
+# Every path the pull request touches, before a path filter narrows the
+# changeset: the direction check must not take a filtered-out edit for old text.
+if [[ "$direction" == "brief" && -n "${pr_diff_cache:-}" && -f "${pr_diff_cache:-}" ]]; then
+	rc_diff_index "$pr_diff_cache" | awk -F'\t' '$1 == "F" { print $2 }' >"${session_dir}/changed-paths.txt"
+fi
+
 # Clean up cached PR diff
 rm -f "${pr_diff_cache:-}" 2>/dev/null

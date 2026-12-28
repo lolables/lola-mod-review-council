@@ -198,6 +198,11 @@ is prose only — it never touches structure.
    and the `<!-- NARRATIVE -->` marker is deleted like any section whose phase
    produced nothing.
 
+   Read both blobs before writing them. The TL;DR is posted publicly. One that is
+   garbled (`phases/delegate.md` "Garbled replies" defines it) gets the same
+   treatment as a wrong verdict: one re-dispatch naming the unreadable sentence,
+   then the fallback. Both faults share that one re-dispatch.
+
 3. **Splice deterministically.** `rc-render-report.sh` streams to stdout and
    performs no stateful file edits, so filling the marker is not the model
    free-forming the report — it is a plain string substitution the
@@ -235,11 +240,13 @@ extraction entirely.
 
 If `Knowledge tool:` in `${session_dir}/tracking.md` is not `none`:
 
-a. **False positive patterns** — record stripped findings (from Step 3) and validator retractions (from Step 4). Include agent name, fabricated claim, why stripped or retracted, and validator reasoning where applicable. For findings corrected in Step 1 but retracted in Step 4, also record as **correction failure** (agent doubled down).
+a. **False positive patterns** — record stripped findings (from Step 3) and validator retractions (from Step 4). Include agent name, fabricated claim, why stripped or retracted, and validator reasoning where applicable. Leave out a retraction made only because finding's text is unreadable: nothing showed it false. For findings corrected in Step 1 but retracted in Step 4, also record as **correction failure** (agent doubled down).
 
 b. **Positive patterns** — record validated findings that led to accepted fixes. Include file, issue, and fix applied.
 
 c. **Evidence quality patterns** — record correction round outcomes (findings where agent's evidence was wrong but finding was real) and validator corrections (findings with inaccurate line numbers, wrong identifiers, or miscalibrated severity).
+
+Never record anything from `${session_dir}/direction/` as a learning: the brief is private to the operator, and a knowledge tool may be shared.
 
 Store all learnings via configured knowledge tool so future Prior Learnings queries surface them.
 

@@ -41,7 +41,8 @@ def nonblank: type == "string" and test("\\S");
 # is the one later path that can raise a severity, so a finding it leaves at
 # HIGH/CRITICAL must end up with an impact — supplied here or already held.
 # impact is correctable only alongside a raise into those severities: a wrong
-# impact is downgraded, not rewritten.
+# impact is downgraded, not rewritten. Below them it is optional, so null clears
+# one nobody can read, and nothing else about it can change.
 def bad_correction($f):
 	.corrections as $c
 	| ($c | type) != "object"
@@ -50,9 +51,9 @@ def bad_correction($f):
 	  or (($c | has("severity")) and (any(severities[]; . == $c.severity) | not))
 	  or (($c | has("line")) and $c.line != null
 	      and (($c.line | type) != "number" or $c.line < 1 or $c.line > 10000000 or ($c.line | floor) != $c.line))
-	  or any($c | to_entries[] | select(.key == "title" or .key == "description" or .key == "recommendation" or .key == "impact");
+	  or any($c | to_entries[] | select(.key == "title" or .key == "description" or .key == "recommendation" or (.key == "impact" and .value != null));
 	         .value | nonblank | not)
-	  or (($c | has("impact")) and (any(impact_severities[]; . == $c.severity) | not))
+	  or (($c | has("impact")) and (if $c.impact == null then any(impact_severities[]; . == ($c.severity // $f.severity)) else (any(impact_severities[]; . == $c.severity) | not) end))
 	  or ((($c.severity // $f.severity) as $s | any(impact_severities[]; . == $s))
 	      and (($c.impact // $f.impact // null) | nonblank | not));
 

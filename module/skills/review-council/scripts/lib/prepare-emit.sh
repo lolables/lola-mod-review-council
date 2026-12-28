@@ -67,6 +67,43 @@ elif $has_diff && [[ "$config_kind" == "rev" ]]; then
 	esac
 fi
 
+# Whether the review root holds the project under review. A pull request that
+# could not be materialized leaves it at the launch directory, which may be any
+# project at all.
+review_tree="target"
+if [[ "$input_type" == "pr_number" || "$input_type" == "url" ]] &&
+	[[ "$clone_status" != "ok" && "$clone_status" != "in_place" ]]; then
+	review_tree="unavailable"
+fi
+
+# Where the direction check finds a file as it was before the change. A review
+# in the operator's own checkout reads git's base commit: that tree also holds
+# uncommitted and untracked text the diff may not show. `checkout` is a tree
+# prepared for this review (or no git at all), read together with the diff.
+# `diff` trusts nothing but the diff's own unchanged and removed lines.
+prior_text="diff"
+if [[ "$review_tree" == "target" ]]; then
+	if [[ "$review_root" != "." ]] || $rc_no_git; then
+		prior_text="checkout"
+	elif [[ "$config_kind" == "rev" ]]; then
+		prior_text="$config_rev"
+	fi
+fi
+
+# A local change has no PR description; its commit messages say what it is for.
+if [[ "$direction" == "brief" && -n "$base_sha" && -z "$pr_number" ]]; then
+	direction_head="HEAD"
+	if [[ "$input_type" == "ref_range" && "$input_value" == *..* ]]; then
+		direction_head="${input_value##*..}"
+		direction_head="${direction_head#.}"
+	fi
+	direction_head=$(rc_config_commit "${direction_head:-HEAD}")
+	if [[ -n "$direction_head" ]]; then
+		git log --max-count=50 --format='%B' "${base_sha}..${direction_head}" >"${session_dir}/commits.txt" 2>/dev/null ||
+			rm -f "${session_dir}/commits.txt"
+	fi
+fi
+
 {
 	echo "Review Council Session"
 	echo "======================"
@@ -100,6 +137,10 @@ fi
 	else
 		echo "Instructions: none"
 	fi
+	# Read by the direction scripts; above the PR line for the same reason.
+	echo "Direction:    ${direction}"
+	echo "Review tree:  ${review_tree}"
+	echo "Prior text:   ${prior_text}"
 	if [[ -n "$pr_number" ]]; then
 		echo "PR:           #${pr_number} \"${pr_title}\" (${pr_url})"
 	else
@@ -193,6 +234,7 @@ fi
 	echo "- Config changed by changeset: ${config_changed_line}"
 	echo "- Mode: ${mode} (${mode_reason})"
 	echo "- Effort: ${effort}"
+	echo "- Direction: ${direction}"
 	echo "- Branch: ${display_branch}"
 	echo "- Base: ${display_base}"
 	echo "- Language: ${language}"

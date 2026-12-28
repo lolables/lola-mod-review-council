@@ -42,6 +42,7 @@ post_auto_send="no"
 # across CLI > env > config > default, and only a non-empty value here wins.
 persona_selection_cli=""
 triage_cli=""
+direction="off"
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -127,6 +128,20 @@ while [[ $# -gt 0 ]]; do
 		esac
 		shift 2
 		;;
+	--direction)
+		[[ $# -lt 2 ]] && {
+			json_output "skip" "--direction requires a value (off or brief)"
+			exit 0
+		}
+		case "$2" in
+		off | brief) direction="$2" ;;
+		*)
+			json_output "skip" "Invalid --direction value: $2. Valid values: off, brief"
+			exit 0
+			;;
+		esac
+		shift 2
+		;;
 	--post-comment)
 		post_comment="yes"
 		shift
@@ -168,6 +183,7 @@ while [[ $# -gt 0 ]]; do
 			  --review-instructions <text>     Freeform review guidance for agents
 			  --base <branch>                  Override base branch (default: main or master)
 			  --effort <quick|standard|deep>   Review depth (default: standard)
+			  --direction <off|brief>          Add a private "is this a good idea?" brief (default: off)
 			  --post-comment                   Post the verdict as a PR comment (opt-in; confirmed at Step 7)
 			  --post-auto-send                 Post without a per-run confirmation prompt
 			  --persona-selection              Let change shape narrow the council (default: on)

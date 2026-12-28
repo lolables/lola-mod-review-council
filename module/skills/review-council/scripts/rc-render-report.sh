@@ -545,6 +545,13 @@ cat <<'EOF'
 
 EOF
 
+# The operator's private direction brief, when one was asked for. Never read by
+# rc-render-comment.sh. A brief that cannot be rendered says so: silence would
+# read as a review that was never asked for one.
+direction_section=$(bash "$(dirname "$0")/rc-render-direction.sh" "$session_dir" --format report) ||
+	direction_section=$'## Direction\n\n_Private to whoever ran this review. It does not affect the verdict._\n\nThe brief could not be rendered. Its record, if any, is `direction/brief.json` in the session directory.'
+[[ -z "$direction_section" ]] || printf '%s\n\n' "$direction_section"
+
 # Source / issue-tracker footer. Override REVIEW_COUNCIL_REPO to point a
 # fork's reports at its own repository.
 repo_url="${REVIEW_COUNCIL_REPO:-https://github.com/lolables/lola-mod-review-council}"

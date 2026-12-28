@@ -178,6 +178,13 @@
 #   --no-ignore-emails      Clear the list; consider every PR.
 #   IGNORE_EMAILS           Replace the built-in list (see Environment).
 #
+# Is each PR a good idea:
+#
+#   --direction brief    Also ask the council for a private direction brief on
+#                        each PR, and end the run with a digest of them. It is
+#                        never posted and never changes a verdict. Costs one
+#                        extra agent per PR. --direction off is the default.
+#
 # PRs that are already approved:
 #
 # A batch leaves out any PR the forge reports as approved. Somebody has already
@@ -417,6 +424,7 @@ INSTRUCTIONS_FILE="${INSTRUCTIONS_FILE:-}"
 INSTRUCTIONS_MAX_BYTES=4096
 INSTRUCTIONS_TEXT="" # the vetted file contents, appended to every council prompt
 LOG_DIR="./.review-council-logs"
+DIRECTION="off" # --direction; brief => a private digest after the batch
 
 # Renders claude's stream-json events into one progress line per step, so the
 # terminal shows a run advancing while the log keeps the events themselves.
@@ -473,6 +481,16 @@ while [[ "$#" -gt 0 ]]; do
 			;;
 		esac
 		shift
+		;;
+	--direction)
+		shift
+		case "${1:-}" in
+		off | brief) DIRECTION="$1" ;;
+		*)
+			echo "--direction takes off or brief, not '${1:-}'." >&2
+			exit 2
+			;;
+		esac
 		;;
 	--cli)
 		[[ "$#" -ge 2 ]] || {
@@ -868,6 +886,28 @@ if [[ "${#QUEUE[@]}" -eq 0 ]]; then
 	exit 0
 fi
 
+DIRECTION_JQ_DIR="${SCRIPT_DIR}/../module/skills/review-council/scripts/jq"
+
+# Before the confirmation, the first comment and the first paid review.
+if [[ "$DIRECTION" = "brief" ]]; then
+	direction_blocker=""
+	if ! jq -n -L "$DIRECTION_JQ_DIR" 'include "direction-render"; empty' 2>/dev/null; then
+		direction_blocker="--direction brief needs ${DIRECTION_JQ_DIR}/direction-render.jq, which is missing or unreadable. Run the script from a full checkout."
+	else
+		# The reviews run the installed council, not this checkout. An install too
+		# old to know the flag would be paid for on every PR and return no brief.
+		direction_missing=$(council_lacks_direction "$AGENT_CLI")
+		[[ -z "$direction_missing" ]] || direction_blocker="--direction brief needs an installed council that supports it: ${direction_missing} is missing. Reinstall or update the review-council module, or run without --direction."
+	fi
+	if [[ -n "$direction_blocker" ]] && [[ "$RUN" -eq 1 ]]; then
+		echo "${direction_blocker} No review was started and nothing was posted." >&2
+		exit 1
+	elif [[ -n "$direction_blocker" ]]; then
+		echo "--run would stop here: ${direction_blocker}"
+		echo
+	fi
+fi
+
 if [[ "$RUN" -eq 0 ]]; then
 	echo "DRY RUN — nothing will be executed or posted. Re-run with --run to execute."
 	echo
@@ -949,6 +989,57 @@ if [[ "$RUN" -eq 1 ]] && [[ "${#DEFERRED[@]}" -gt 0 ]]; then
 	done
 fi
 
+# ---- Direction digest --------------------------------------------------------
+# With --direction brief each review also writes a private brief: is the change
+# a good idea for this project. It reaches the driver through a file the
+# council's own script writes, never through model output, and is validated
+# here because that session read an untrusted change.
+DIRECTION_RECORD_MAX_BYTES=65536
+direction_dir=""
+direction_file=""
+
+# Append <pr>'s brief to the rows, as incomplete when it is unusable. Rows live
+# in a file: one passed as an argument can exceed the kernel's limit. Called
+# where a failure is caught, so nothing here can end the batch.
+direction_collect() { # pr
+	local row="" label url record="$direction_dir/$1.json" bytes=0
+	label=$(forge_pr_label "$1")
+	url=$(forge_pr_url "$1")
+	[[ ! -f "$record" ]] || bytes=$(wc -c <"$record")
+	if ((bytes > 0 && bytes <= DIRECTION_RECORD_MAX_BYTES)); then
+		row=$(jq -c -s --arg pr "$label" --arg url "$url" -L "$DIRECTION_JQ_DIR" \
+			'include "direction-render"; direction_row($pr; $url)' "$record" 2>/dev/null) || row=""
+	fi
+	[[ -n "$row" ]] || row=$(jq -nc --arg pr "$label" --arg url "$url" \
+		-L "$DIRECTION_JQ_DIR" 'include "direction-render"; [] | direction_row($pr; $url)') || return 1
+	printf '%s\n' "$row" >>"$direction_dir/rows.jsonl"
+	direction_digest >"$direction_file"
+}
+
+direction_digest() {
+	jq -r -s -L "$DIRECTION_JQ_DIR" 'include "direction-render"; direction_digest' "$direction_dir/rows.jsonl"
+}
+
+direction_print() {
+	[[ -n "$direction_dir" && -s "$direction_dir/rows.jsonl" ]] || return 0
+	echo
+	# shellcheck disable=SC2310 # the status is passed on.
+	direction_digest || return 1
+	if jq -e -s 'any(.assessment == "incomplete")' "$direction_dir/rows.jsonl" >/dev/null; then
+		echo "For an incomplete brief, see that ${PR_NOUN}'s own log in ${LOG_DIR}."
+	fi
+	echo "Saved to ${direction_file}"
+}
+
+direction_arg=""
+[[ "$DIRECTION" != "brief" ]] || direction_arg=" --direction brief"
+if [[ "$DIRECTION" = "brief" ]] && [[ "$RUN" -eq 1 ]]; then
+	direction_dir="$(mktemp -d)"
+	trap 'rm -rf "$direction_dir"' EXIT
+	mkdir -p "$LOG_DIR"
+	direction_file="${LOG_DIR}/direction-$(date -u +%Y%m%dT%H%M%SZ).log"
+fi
+
 # ---- Process each queued PR sequentially -----------------------------------
 failures=()
 
@@ -964,7 +1055,7 @@ for pr in "${QUEUE[@]}"; do
 	esac
 	# Everything the council itself reads, minus the command name: the two hosts
 	# differ only in how they are told which command these arguments belong to.
-	council_args="${effort_kw}${pr_url} -- post the verdict, auto-send without asking"
+	council_args="${effort_kw}${pr_url}${direction_arg} -- post the verdict, auto-send without asking"
 	# The notes come from the operator's file, never from the PR, and run in a
 	# bypassPermissions session, so the framing keeps them advisory: they may
 	# steer what the council looks at but not whether it verifies or posts.
@@ -1057,11 +1148,19 @@ for pr in "${QUEUE[@]}"; do
 	# even under `set +e`, and its exit would kill the run. Re-arm both after.
 	trap - ERR
 	set +e
+	if [[ -n "$direction_dir" ]]; then
+		export REVIEW_COUNCIL_DIRECTION_RECORD="${direction_dir}/${pr}.json"
+	fi
 	"${cmd[@]}" 2>&1 | tee "$log" | "${render[@]}"
 	rc=${PIPESTATUS[0]}
 	set -e
 	# shellcheck disable=SC2064  # re-arm with ERR_TRAP's literal body (deferred $?/$LINENO)
 	trap "$ERR_TRAP" ERR
+	# shellcheck disable=SC2310 # suspending errexit is the intent: a brief that
+	# cannot be recorded must not cost the rest of the batch.
+	if [[ -n "$direction_dir" ]] && ! direction_collect "$pr"; then
+		echo "${pr_name}: could not record its direction brief; continuing." >&2
+	fi
 
 	if [[ "$rc" -ne 0 ]]; then
 		echo "${pr_name}: ${AGENT_CLI} exited ${rc} (see ${log}); continuing with next ${PR_NOUN}." >&2
@@ -1098,7 +1197,11 @@ done
 if [[ "$RUN" -eq 1 ]]; then
 	if [[ "${#failures[@]}" -gt 0 ]]; then
 		echo "Completed with ${#failures[@]} failed ${PR_NOUN}(s): ${failures[*]}" >&2
+		# shellcheck disable=SC2310 # the batch outcome stands either way.
+		direction_print || echo "The direction digest could not be printed." >&2
 		exit 1
 	fi
 	echo "All ${#QUEUE[@]} ${PR_NOUN} review(s) completed."
+	# shellcheck disable=SC2310 # the batch outcome stands either way.
+	direction_print || echo "The direction digest could not be printed." >&2
 fi

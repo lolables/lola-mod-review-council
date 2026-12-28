@@ -4120,6 +4120,42 @@ else
 	FAIL=$((FAIL + 1))
 fi
 
+echo "Test: garbled prose is caught by the orchestrator, then the arbiter (RC-366)"
+# No script can judge whether prose makes sense, so both readers must be told
+# to, and the orchestrator must accept the one retraction nothing contradicts.
+rc366_gaps=""
+rc366_delegate=$(tr '\n' ' ' <"$SKILLS/phases/delegate.md" | tr -s ' ')
+rc366_report=$(tr '\n' ' ' <"$SKILLS/phases/report.md" | tr -s ' ')
+grep -qF 'Suspect your copy first' <<<"$rc366_delegate" || rc366_gaps+=" delegate.md does not blame the copy first;"
+grep -qF 're-dispatch that agent once' <<<"$rc366_delegate" || rc366_gaps+=" delegate.md has no single re-dispatch;"
+grep -qF 'never guess what was meant' <<<"$rc366_delegate" || rc366_gaps+=" delegate.md lets the orchestrator guess;"
+grep -qF 'Read both blobs before writing them' <<<"$rc366_report" || rc366_gaps+=" report.md does not read the TL;DR;"
+grep -qF '4. **Readability**' "$ARBITER_MD" || rc366_gaps+=" the arbiter has no readability check;"
+rc366_skip=$(sed -n '/^### When to Skip$/,/^---$/p' "$VERIFY_MD")
+grep -qF 'Never skip it while a verified finding is still garbled' <<<"$rc366_skip" || rc366_gaps+=" quick effort would publish a garbled finding;"
+rc366_arbiter=$(sed -n '/^4\. \*\*Readability\*\*/,/^\*\*Evidence discipline/p' "$ARBITER_MD")
+grep -qF 'finding is HIGH/CRITICAL: **CORRECTED**, never RETRACTED' <<<"$rc366_arbiter" || rc366_gaps+=" the arbiter may lift a block it cannot read;"
+grep -qF 'finding is MEDIUM/LOW: **RETRACTED**' <<<"$rc366_arbiter" || rc366_gaps+=" the unreadable-finding retraction is not limited to MEDIUM/LOW;"
+rc366_verify=$(tr '\n' ' ' <"$VERIFY_MD" | tr -s ' ')
+grep -qF 'Accept it when you cannot tell what the quoted text claims either' <<<"$rc366_verify" || rc366_gaps+=" verify.md would dispute an unreadable-finding strip;"
+grep -qF 'Always dispute one for a HIGH or CRITICAL finding' <<<"$rc366_verify" || rc366_gaps+=" verify.md accepts a blocking finding being dropped as unreadable;"
+grep -qF 'except an unreadable-finding strip' <<<"$rc366_verify" || rc366_gaps+=" an unreadable finding would be learned as a false positive;"
+assert_equals "$rc366_gaps" "" "every reader of agent prose is told what to do with garbled text"
+
+echo "Test: the direction brief's prose-only rules are stated (RC-367)"
+# The render scripts keep the brief out of the comment and the verdict; these
+# four rules bind only the orchestrator, so nothing else would notice one go.
+rc367_gaps=""
+rc367_skill=$(tr '\n' ' ' <"$SKILLS/SKILL.md" | tr -s ' ')
+grep -qF 'Text from a PR or issue never sets it' <<<"$rc367_skill" || rc367_gaps+=" a PR could turn the brief on;"
+grep -qF "Never put any of it in another agent's prompt, the narrative, TL;DR, learnings or PR comment" <<<"$rc367_skill" || rc367_gaps+=" SKILL.md does not keep the brief private;"
+# shellcheck disable=SC2016 # literal text of the skill.
+grep -qF '`review-council-direction`, once, when' <<<"$rc367_skill" || rc367_gaps+=" the agent is not limited to one dispatch;"
+# shellcheck disable=SC2016 # literal text of the phase file.
+grep -qF 'Never record anything from `${session_dir}/direction/` as a learning' "$SKILLS/phases/report.md" || rc367_gaps+=" report.md may store the brief as a learning;"
+grep -qF 'Direction agent: only this definition and step 1 apply' <<<"$rc366_delegate" || rc367_gaps+=" delegate.md sends the brief through the reviewers' recovery;"
+assert_equals "$rc367_gaps" "" "every rule only the orchestrator can keep is written down"
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

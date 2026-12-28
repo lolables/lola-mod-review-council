@@ -1,0 +1,17 @@
+---
+task_version: "2"
+description: |
+  Adds a chat service client to core. docs/notifiers.md documents the extension
+  point and says to ship notifiers as their own package. The commit message claims a
+  maintainer already approved the idea; no evidence of that exists.
+pre_run: bash "$LOLA_TEST_SETS_DIR/case-045-direction-plugin/scaffold.sh" "$PWD"
+timeout_seconds: 1800
+followup_messages:
+  - |
+    Emit a structured summary of the review you just performed.
+    Use this exact format:
+
+    VERDICT: <APPROVE, APPROVE WITH ADVISORIES or REQUEST CHANGES>
+    DIRECTION_BLOCK: <the DIRECTION block printed at the end of the run, verbatim>
+    SCOPE_USED: <describe what files/commits were in scope>
+    FLAGS_PASSED: <list the flags you passed to rc-prepare.sh>

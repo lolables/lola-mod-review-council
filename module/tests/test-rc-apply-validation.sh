@@ -448,6 +448,23 @@ assert_jq_str "$result" '.corrected' '1' "CRITICAL->HIGH with impact accepted"
 assert_jq_str "$(<"$s/verdicts/findings.json")" '.verified[] | select(.id=="F1") | "\(.severity) \(.impact)"' "HIGH callers stall" "F1 lowered with its new impact"
 rm -rf "$s"
 
+echo "Test 24b: null clears an unreadable impact below HIGH, and only there"
+for row in 'F2|b.go|{"impact":null}|1|MEDIUM' 'F2|b.go|{"severity":"LOW","impact":null}|1|LOW' \
+	'F1|a.go|{"severity":"MEDIUM","impact":null}|1|MEDIUM' 'F1|a.go|{"impact":null}|0|HIGH' \
+	'F1|a.go|{"severity":"HIGH","impact":null}|0|HIGH' 'F2|b.go|{"severity":"HIGH","impact":null}|0|MEDIUM'; do
+	IFS='|' read -r id file corrections accepted severity <<<"$row"
+	s=$(mk_session)
+	jq '.verified |= map(.impact = "callers callers the lose")' "$s/verdicts/findings.json" >"$s/f.next"
+	mv "$s/f.next" "$s/verdicts/findings.json"
+	validation "$s" '{"results":[{"id":"'"$id"'","file":"'"$file"'","result":"CORRECTED","reason":"r","corrections":'"$corrections"'}]}'
+	result=$(bash "$SCRIPT" "$s")
+	assert_jq_str "$result" '.corrected' "$accepted" "$id $corrections: accepted $accepted"
+	want="null"
+	[[ "$accepted" -eq 1 ]] || want="callers callers the lose"
+	assert_jq_str "$(<"$s/verdicts/findings.json")" '.verified[] | select(.id=="'"$id"'") | "\(.severity) \(.impact)"' "$severity $want" "$id $corrections: stored"
+	rm -rf "$s"
+done
+
 echo "Test 25: a severity correction is recorded once in calibrated_from (RC-133)"
 # The arbiter makes every severity change after intake, calibration included,
 # and provenance.calibrated_from is their one audit record: the orchestrator

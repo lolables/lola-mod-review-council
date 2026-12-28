@@ -785,6 +785,36 @@ rc_diff_sections() { # diff_file path...
 		{ while (i <= n && FNR > e[i]) i++; if (i > n) exit; if (FNR >= s[i]) print }' - "$diff_file" <<<"$spans"
 }
 
+# <text> in a code fence one backtick longer than its longest backtick run, so
+# nothing in an untrusted block can close it and pass for prompt text.
+fenced() { # info text
+	local fence='```'
+	while [[ "$2" == *"$fence"* ]]; do fence+='`'; done
+	printf '%s%s\n%s\n%s\n' "$fence" "$1" "$2" "$fence"
+}
+
+# Extract the first fenced ```json ... ``` block from a file to stdout. A
+# leading UTF-8 byte-order mark is dropped first: it is an artifact of how the
+# file was written, and left in place it hides a fence on line 1. LC_ALL=C so
+# substr() counts the mark's three bytes rather than one character.
+extract_block() { # file
+	LC_ALL=C RC_BOM=$'\xef\xbb\xbf' awk '
+		NR == 1 && index($0, ENVIRON["RC_BOM"]) == 1 { $0 = substr($0, length(ENVIRON["RC_BOM"]) + 1) }
+		/^```json[[:space:]]*$/ && !inb { inb=1; next }
+		/^```[[:space:]]*$/ && inb { exit }
+		inb { print }
+	' "$1"
+}
+
+# The PR/MR description a session holds, or nothing.
+pr_body() { # session_dir
+	[[ -f "$1/pr-metadata.txt" ]] || return 0
+	awk '
+		!on && $0 == "--- BODY ---" { on = 1; next }
+		on && $0 == "--- END BODY ---" { exit }
+		on { print }' "$1/pr-metadata.txt"
+}
+
 # Fail loudly. With pipefail set, a failing pipeline stage can otherwise abort
 # a script (under set -e) or be missed with no trace, producing non-reproducible
 # behavior. rc_trap_errors installs an ERR trap that reports the script and line

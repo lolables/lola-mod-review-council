@@ -6,10 +6,10 @@ cache layout it writes, and how spec mode decides which files to scan. Read it
 if you are extending, debugging, or reviewing the module itself; using the
 command needs only the README.
 
-The `/review-council` command is a re-entrant state machine implemented in `SKILL.md` that orchestrates fourteen
+The `/review-council` command is a re-entrant state machine implemented in `SKILL.md` that orchestrates its
 phases using a hybrid of bash scripts (deterministic work) and LLM phase files (judgment work). Not every phase runs
-on every review — Decompose, Subsystem Triage, Cost Estimate, Quality Gates, Disposition, Iterate and Post are each
-conditional:
+on every review — Decompose, Subsystem Triage, Cost Estimate, Quality Gates, Direction, Disposition, Iterate and Post are
+each conditional:
 
 | Phase                 | Implementation                                                     | Purpose                                                   |
 |-----------------------|--------------------------------------------------------------------|-----------------------------------------------------------|
@@ -22,6 +22,7 @@ conditional:
 | **Batch Plan**        | `rc-plan-batches.sh`                                               | Split the changeset into delegation rounds by context bytes |
 | **Reviewer Context**  | `rc-build-context.sh`                                              | Build the shared prompt preamble and each round's file bundle |
 | **Dispatch Prompts**  | `rc-assemble-prompts.sh`                                           | Build each reviewer's prompt file and the dispatch index  |
+| **Direction**         | `rc-prepare-direction.sh` + `agents/review-council-direction.md` + `rc-check-direction.sh` + `rc-render-direction.sh` (opt-in) | Private brief for the operator: is the change a good idea? |
 | **Delegate**          | `phases/delegate.md`                                               | Dispatch by prompt path                                   |
 | **Extract**           | `rc-extract-verdict.sh`                                            | Schema-validate each reviewer's JSON verdict; gate bare APPROVEs |
 | **Verify**            | `rc-verify-evidence.sh` + `rc-apply-corrections.sh` + `rc-consolidate.sh` + `agents/review-council-arbiter.md` + `rc-apply-validation.sh` + `rc-apply-severity-override.sh` + `rc-recompute-verdicts.sh` + `phases/verify.md` | Evidence, correction, dedup, then one arbiter pass: calibration and validation gate; per-agent verdicts derived last |
@@ -75,6 +76,8 @@ flowchart TD
   plan["Batch plan: split the changeset into delegation rounds on context bytes"]
   ctx["Reviewer context: preamble, one file bundle per round, round index"]
   pr["Dispatch prompts: one prompt file per reviewer per round, dispatch index"]
+  dirgate{"Direction brief asked for?"}
+  dir["Direction: one extra agent, its quotes script-checked, brief shown to the operator only"]
   del["Delegate: dispatch agents in parallel, each handed its prompt path"]
   ext["Extract: schema-validate each reviewer's JSON verdict, gate zero-finding APPROVEs"]
   ver["Verify: format gate, correction, strip, merge-base advisories, consolidation, arbiter (calibration + validation gate)"]
@@ -99,7 +102,10 @@ flowchart TD
   qg -->|no| plan
   plan --> ctx
   ctx --> pr
-  pr --> del
+  pr --> dirgate
+  dirgate -->|"yes, alongside the first round"| dir
+  dirgate --> del
+  dir -.->|"private section, never the verdict"| report
   del --> ext
   ext -->|extract_error - re-dispatch once| del
   ext -->|ok| ver
@@ -120,12 +126,12 @@ flowchart TD
   classDef sysD fill:#2d747e,color:#ffffff,stroke:#7c8ba1
   classDef sysE fill:#4d68c4,color:#ffffff,stroke:#7c8ba1
   classDef sysF fill:#5c6a82,color:#ffffff,stroke:#7c8ba1
-  class prep,del sysA
+  class prep,del,dir sysA
   class qgrun sysB
   class ver,disp sysC
   class report sysD
   class dec,sel,triage,cost,plan,ctx,ext,post sysE
-  class qg,iter,dispgate,decgate,postgate sysF
+  class qg,iter,dispgate,decgate,postgate,dirgate sysF
 ```
 
 1. **Prepare** — detect mode, discover agents, set up session cache at `$XDG_CACHE_HOME/review-council/`, capture
@@ -202,6 +208,22 @@ flowchart TD
    lists keeps its receipt, so collected verdicts still match, and a malformed index is an error rather than a silent
    reset. The receipt guards against a reviewer skimming its prompt, not against one that reads the session
    directory, where the index and every other prompt are readable.
+   **8b. Direction** (opt-in, `--direction brief`) — one extra agent asks whether the change is a good idea, for the
+   operator only. It is a side path: no status of it blocks, delays or fails a review.
+   - **Prompt:** `rc-prepare-direction.sh` writes `direction/prompt.md` and `direction/index.json`. They are kept apart
+     from `dispatch.json`, so a reviewer recovery never disturbs them. The agent is dispatched with the first round.
+   - **Check:** `rc-check-direction.sh` checks the reply's shape and receipt, then drops every claim whose quote it
+     cannot find. A project quote must predate the change; `Prior text:` in `session.txt` says where old text is read
+     from (the base commit, the review checkout, or only the diff). The script derives the assessment and writes
+     `direction/brief.json`. An unusable reply gets one re-dispatch (`retry`), then `--final` records it as
+     `incomplete`. So is a brief with nothing raised when the project could not be checked out (`Review tree:`), since
+     the agent then saw only the change, and one whose project quotes were dropped when no base commit was found
+     (`Prior text: diff`), since old text could not be told from new. `would_hold` marks a duplicate or a non-goal conflict; nothing acts on it.
+   - **Render:** `rc-render-direction.sh` prints the brief last in the run and as `## Direction` in `report.md`. A
+     brief that was asked for and is missing or cannot be rendered is reported, never left out.
+   - **Batch:** `scripts/review-open-prs.sh` sets `REVIEW_COUNCIL_DIRECTION_RECORD` to a file per PR; the check copies
+     the brief there for the closing digest.
+   - **Privacy:** nothing under `direction/` reaches the verdict, the PR comment, learnings or another agent's prompt.
 9. **Delegate** — dispatch agents in parallel, each handed the path of its prompt file in a fixed wrapper, with model
    tier guidance (capable tier for Adversary/Guard, standard for others). Each reviewer's entire response is a single
    fenced ` ```json ` verdict block — no markdown prose.
@@ -260,7 +282,10 @@ flowchart TD
 11. **Verify** — verify evidence quotes exist in cited files, give agents one correction round for fixable errors,
    strip fabricated findings, deduplicate, then dispatch the arbiter once over the survivors. Writes the canonical
    `verdicts/findings.json`. The arbiter (`agents/review-council-arbiter.md`) calibrates severity and runs the
-   validation gate in one reply; `rc-apply-validation.sh` applies it by finding id. Calibration lowers to MEDIUM a
+   validation gate in one reply; `rc-apply-validation.sh` applies it by finding id. It also repairs or retracts a finding whose
+   text is still garbled after its reviewer was asked to resend, and for that alone it runs at `quick` effort. A HIGH or
+   CRITICAL finding is never retracted as unreadable: it keeps its severity under a fixed "could not be read" text,
+   because dropping it would turn the reviewer's verdict into APPROVE. Calibration lowers to MEDIUM a
    HIGH or CRITICAL whose `impact` names no affected party and mechanism, and a Guard scope-creep HIGH that adds no
    trust surface, commits no contract others build on, and is mentioned in the PR/MR description (or was reviewed
    without one). Criteria live in the run's severity pack (`references/severity.md` unless a project or user pack
@@ -419,6 +444,10 @@ Each run creates a session directory at `$XDG_CACHE_HOME/review-council/<project
 - `prompts/` — what reviewers are handed: `preamble.md`, one `[<subsystem>/]batch{N}-context.md` bundle per round,
   and `context.json`, the round index (files, hunk ranges, verdict directory, gate) `rc-extract-verdict.sh` reads;
   `dispatch/` holds each reviewer's rendered prompt file
+- `direction/` (`--direction brief` only) — `prompt.md`, `index.json` (agent, paths, receipt), the agent's `raw.md` and
+  the checked `brief.json`. Private to the operator
+- `commits.txt` and `changed-paths.txt` (`--direction brief` only) — a local change's commit messages, and every path a
+  PR touches before a path filter narrows `changeset.txt`, so a filtered-out edit is not taken for old project text
 - `dispatch.json` — the dispatch index `rc-assemble-prompts.sh` writes: each reviewer's prompt file and raw verdict
   path, relative to the session directory, and its receipt, which `rc-extract-verdict.sh` checks. Kept outside
   `prompts/`, which `rc-build-context.sh` replaces whole

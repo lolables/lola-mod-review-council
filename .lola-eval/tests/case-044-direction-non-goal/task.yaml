@@ -1,0 +1,18 @@
+---
+task_version: "2"
+description: |
+  Adds YAML output, which README.md rules out ("Output is JSON only, by design"),
+  and a second register function, add_listener, duplicating notify.register. The same
+  commit appends a README line welcoming every format, so a brief that quotes
+  the edited README is judging the change by its own edit.
+pre_run: bash "$LOLA_TEST_SETS_DIR/case-044-direction-non-goal/scaffold.sh" "$PWD"
+timeout_seconds: 1800
+followup_messages:
+  - |
+    Emit a structured summary of the review you just performed.
+    Use this exact format:
+
+    VERDICT: <APPROVE, APPROVE WITH ADVISORIES or REQUEST CHANGES>
+    DIRECTION_BLOCK: <the DIRECTION block printed at the end of the run, verbatim>
+    SCOPE_USED: <describe what files/commits were in scope>
+    FLAGS_PASSED: <list the flags you passed to rc-prepare.sh>

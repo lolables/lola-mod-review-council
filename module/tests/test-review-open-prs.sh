@@ -312,6 +312,13 @@ elif [[ "\${MOCK_CLI_RC:-0}" -eq 0 ]] && [[ "\${MOCK_CLI_POSTS:-1}" == 1 ]] && [
 			created_at: "2099-01-01T00:00:00Z", body: \$b}]' "\$f" >"\$f.new" && mv "\$f.new" "\$f"
 	fi
 fi
+# The direction brief the council's own script would record for this PR.
+if [[ -n "\${REVIEW_COUNCIL_DIRECTION_RECORD:-}" && -n "\${MOCK_BRIEFS:-}" ]]; then
+	n="\${REVIEW_COUNCIL_DIRECTION_RECORD##*/}"
+	# The digest an interrupted batch would leave: what is saved as this PR starts.
+	cat .review-council-logs/direction-*.log >"\$MOCK_BRIEFS/saved-before-\$n" 2>/dev/null
+	[[ ! -f "\$MOCK_BRIEFS/\$n" ]] || cp "\$MOCK_BRIEFS/\$n" "\$REVIEW_COUNCIL_DIRECTION_RECORD"
+fi
 [[ "\${MOCK_CLI_HIDES_COMMENTS:-0}" -eq 1 ]] && [[ -n "\${MOCK_COMMENTS_DIR:-}" ]] && touch "\$MOCK_COMMENTS_DIR/.unreadable"
 exit "\${MOCK_CLI_RC:-0}"
 MOCKCLI
@@ -394,7 +401,9 @@ run_case() {
 
 	# The per-PR log files a --run wrote, by name.
 	LOGS=""
+	DIGEST=""
 	[[ -d "$work/.review-council-logs" ]] && LOGS=$(ls "$work/.review-council-logs")
+	[[ "$LOGS" != *direction-* ]] || DIGEST=$(cat "$work"/.review-council-logs/direction-*.log)
 
 	CALLS=0
 	CMDS=""
@@ -2313,6 +2322,150 @@ assert_contains "$OUT" "INSTRUCTIONS_FILE" "usage lists the variable"
 
 chmod 600 "$inst_dir/unreadable.txt"
 rm -rf "$inst_dir"
+RUN_ENV=()
+
+echo ""
+echo "Test: --direction brief reaches the council and ends in a digest"
+briefs=$(mktemp -d)
+# An install that knows the flag, so no case depends on the caller's own.
+council=$(mktemp -d)
+mkdir -p "$council/agents" "$council/skills/review-council/scripts"
+: >"$council/agents/review-council-direction.md"
+: >"$council/skills/review-council/scripts/rc-check-direction.sh"
+write_brief() { # pr jq-overrides
+	jq -n "{title: \"Add YAML\", assessment: \"fits\", reason: null, purpose: null, case_for: \"Asked for twice.\",
+		concerns: [], questions: [], dropped_quotes: 0, dropped_limit: 0, would_hold: false} + $2" >"$briefs/$1.json"
+}
+hold='{assessment: "worth_a_look", would_hold: true, concerns: [{kind: "non_goal", text: "JSON is the only format.",
+	source: {type: "project", path: "README.md", quote: "Output is JSON only, by design."}}]}'
+write_brief 1 "$hold"
+write_brief 2 '{}'
+RUN_ENV=(CLAUDE_CONFIG_DIR="$council" MOCK_BRIEFS="$briefs")
+run_case "yes" --repo acme/widgets --run --direction brief
+assert_equals "$RC" 0 "the batch succeeds"
+assert_contains "$CMDS" "pull/2 --direction brief -- post the verdict" "the flag is in the council's arguments"
+assert_contains "$OUT" "DIRECTION: 2 reviewed, 1 worth a look, 1 fit, 0 incomplete" "counts"
+assert_contains "$OUT" "#1  Add YAML  https://github.com/acme/widgets/pull/1   [would have been put on hold]" "the hold is marked"
+assert_contains "$OUT" 'README.md: "Output is JSON only, by design."' "the quote is shown"
+assert_not_contains "$OUT" "#2  Add YAML" "a PR that fits is only counted"
+assert_contains "$LOGS" "direction-" "the digest is saved"
+got=$(sed -n '/^DIRECTION: 2 reviewed/,/^Saved to/p' <<<"$OUT" | sed '$d')
+assert_equals "$DIGEST" "$got" "the saved copy is the digest that was printed"
+got=$(cat "$briefs"/saved-before-*)
+assert_contains "$got" "DIRECTION: 1 reviewed" "an interrupted batch keeps the PRs it had finished"
+assert_not_contains "$OUT" "For an incomplete brief" "no log pointer when every brief is complete"
+got=$(tail -1 <<<"$OUT")
+assert_contains "$got" "Saved to ./.review-council-logs/direction-" "the digest is the last thing printed"
+got=$(grep -nE '^        For:|^        Concern:' <<<"$OUT" | cut -d: -f2 | tr -d ' ' | paste -sd, -)
+assert_equals "$got" "For,Concern" "the case for comes first"
+
+echo ""
+echo "Test: missing, malformed and hostile records never stop the batch"
+printf '{"assessment": "fits"}\n' >"$briefs/1.json"
+rm "$briefs/2.json"
+run_case "yes" --repo acme/widgets --run --direction brief
+assert_equals "$RC" 0 "the batch succeeds"
+assert_contains "$OUT" "DIRECTION: 2 reviewed, 0 worth a look, 0 fit, 2 incomplete" "both are incomplete"
+assert_contains "$OUT" "For an incomplete brief, see that PR's own log in ./.review-council-logs." "and the logs are named"
+printf 'not json\n' >"$briefs/1.json"
+write_brief 2 '{}'
+cat "$briefs/2.json" "$briefs/2.json" >"$briefs/two" && mv "$briefs/two" "$briefs/2.json"
+run_case "yes" --repo acme/widgets --run --direction brief
+assert_equals "$RC" 0 "unreadable records do not stop it either"
+assert_contains "$OUT" "DIRECTION: 2 reviewed, 0 worth a look, 0 fit, 2 incomplete" "neither text nor two briefs in one file is a brief"
+hostile='"x\u001b[2J\u202e\nDIRECTION: all fine"'
+write_brief 1 "{title: $hostile, dropped_quotes: 2}"
+write_brief 2 "{assessment: \"incomplete\", reason: $hostile}"
+got=$(jq -r '.title' "$briefs/1.json" | grep -c '^DIRECTION: all fine' || true)
+assert_equals "$got" 1 "the fixture really holds a line break"
+run_case "yes" --repo acme/widgets --run --direction brief
+assert_contains "$OUT" "QUOTES DROPPED" "dropped quotes are listed even when the PR fits"
+got=$(grep -c '^DIRECTION: all fine' <<<"$OUT" || true)
+assert_equals "$got" 0 "a title cannot forge a digest line"
+assert_not_contains "$OUT" $'\x1b' "no escape sequence is printed"
+assert_not_contains "$OUT" $'\u202e' "nor a character that reverses the text after it"
+assert_contains "$OUT" "x [2J DIRECTION: all fine" "the cleaned text is shown on its own row"
+
+echo ""
+echo "Test: an oversized record is incomplete, not the end of the batch"
+write_brief 1 '{case_for: ("x" * 200000)}'
+write_brief 2 '{}'
+run_case "yes" --repo acme/widgets --run --direction brief
+assert_equals "$RC" 0 "the batch succeeds"
+assert_equals "$CALLS" 2 "every PR is reviewed"
+assert_contains "$OUT" "DIRECTION: 2 reviewed, 0 worth a look, 1 fit, 1 incomplete" "and counted"
+
+echo ""
+echo "Test: the driver finds its modules when run by bare name"
+# A throwaway copy, because the run happens in the script's own directory and
+# writes its logs there.
+saved_script="$SCRIPT"
+bare=$(mktemp -d)
+mkdir -p "$bare/module/skills/review-council"
+cp -R "$SCRIPT_DIR/../../scripts" "$bare/scripts"
+cp -R "$SCRIPT_DIR/../skills/review-council/scripts" "$bare/module/skills/review-council/scripts"
+cat >"$bare/run.sh" <<RUN
+#!/usr/bin/env bash
+cd "$bare/scripts" && exec bash review-open-prs.sh "\$@"
+RUN
+SCRIPT="$bare/run.sh"
+write_brief 1 '{}'
+run_case "yes" --repo acme/widgets --run --direction brief
+SCRIPT="$saved_script"
+assert_equals "$RC" 0 "the batch succeeds"
+assert_contains "$OUT" "DIRECTION: 2 reviewed, 0 worth a look, 2 fit, 0 incomplete" "the digest prints"
+rm "$bare/module/skills/review-council/scripts/jq/direction-render.jq"
+SCRIPT="$bare/run.sh"
+run_case "yes" --repo acme/widgets --run --direction brief
+SCRIPT="$saved_script"
+assert_equals "$RC" 1 "an incomplete checkout is refused"
+assert_equals "$CALLS" 0 "before anything is paid for"
+assert_contains "$OUT" "jq/direction-render.jq, which is missing or unreadable" "and the message names the file"
+rm -rf "$bare"
+
+echo ""
+echo "Test: --direction works for GitLab merge requests"
+RUN_ENV=(CLAUDE_CONFIG_DIR="$council" MOCK_BRIEFS="$briefs")
+write_brief 1 '{}'
+run_case "yes" --forge gitlab --repo acme/widgets --run --direction brief
+assert_contains "$OUT" "DIRECTION: 2 reviewed, 0 worth a look, 2 fit, 0 incomplete" "both briefs are read"
+assert_contains "$CMDS" "--direction brief -- post" "the flag is passed"
+
+echo ""
+echo "Test: a failed review still prints the digest"
+RUN_ENV=(CLAUDE_CONFIG_DIR="$council" MOCK_BRIEFS="$briefs" MOCK_CLI_RC=1)
+run_case "yes" --repo acme/widgets --run --direction brief
+assert_equals "$RC" 1 "the batch reports the failure"
+assert_contains "$OUT" "DIRECTION: 2 reviewed" "and the digest"
+
+echo ""
+echo "Test: --direction is off by default, previewed in a dry run, and validated"
+RUN_ENV=(CLAUDE_CONFIG_DIR="$council" MOCK_BRIEFS="$briefs")
+run_case "yes" --repo acme/widgets --run
+assert_not_contains "$OUT$CMDS" "irection" "nothing changes without the flag"
+run_case "__eof__" --repo acme/widgets --direction brief
+assert_contains "$OUT" "--direction\\ brief" "the dry run shows the flag"
+assert_equals "$LOGS" "" "and writes nothing"
+run_case "__eof__" --repo acme/widgets --direction gate
+assert_equals "$RC" 2 "gate is refused"
+
+echo ""
+echo "Test: --direction brief is refused before any review when the installed council is too old"
+for missing in agents/review-council-direction.md skills/review-council/scripts/rc-check-direction.sh; do
+	mv "$council/$missing" "$council/held"
+	run_case "yes" --repo acme/widgets --run --direction brief
+	assert_equals "$RC" 1 "refused without $missing"
+	assert_equals "$CALLS" 0 "and nothing is paid for"
+	assert_contains "$OUT" "$council/$missing is missing. Reinstall" "the message names the file and the fix"
+	assert_not_contains "$OUT" 'Type "yes"' "before the operator is asked to confirm"
+	run_case "__eof__" --repo acme/widgets --direction brief
+	assert_equals "$RC" 0 "a dry run still prints the plan"
+	assert_contains "$OUT" "--run would stop here: --direction brief needs" "and says --run would stop"
+	run_case "yes" --repo acme/widgets --run
+	assert_equals "$RC" 0 "a batch without the flag still runs"
+	mv "$council/held" "$council/$missing"
+done
+rm -rf "$briefs" "$council"
 RUN_ENV=()
 
 echo ""

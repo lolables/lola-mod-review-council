@@ -1,0 +1,41 @@
+module/tests/test-review-open-prs.sh
+  s_8f7f221b633e99::t_519f744bebfe67 1025
+  s_8f7f221b633e99::t_5df09daf25a8ea 110-113,1006-1024,1026-1060
+  s_8f7f221b633e99::t_6a61e7b7260f91 1061
+scripts/lib/forge-gitlab.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 269-288
+module/tests/test-scripts-lib.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 284-287,740-759
+  s_8f7f221b633e99::t_dccef2416a90a4 760
+scripts/lib/forge-github.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 165-166,174-193
+  s_8f7f221b633e99::t_875a406419007c 194-196
+docs/batch-reviewing-prs.md
+  s_8f7f221b633e99::t_5df09daf25a8ea 370-388
+scripts/lib/prs.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 210-214,288,295-296,406-416
+module/tests/test-scripts-forge-gitlab.sh
+  s_8f7f221b633e99::t_5df09daf25a8ea 99-102
+  s_8f7f221b633e99::t_519f744bebfe67 425-444
+  s_8f7f221b633e99::t_59164f0675e2dc 424
+scripts/review-open-prs.sh
+  s_8f7f221b633e99::t_c670b9be5abcfe 824-825,863,1125-1127
+  s_8f7f221b633e99::t_5df09daf25a8ea 201-204,800-805,807-809,811-812,814
+  s_8f7f221b633e99::t_dcd865da67816a 806,810,813,815-823
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9fe53815df258a41a59a5252f7193b27cbab110",
+  "prompts": {},
+  "sessions": {
+    "s_8f7f221b633e99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67c9e307-8f08-4d1d-b249-d34efe9a6e2d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    }
+  }
+}

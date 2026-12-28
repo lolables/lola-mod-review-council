@@ -1,0 +1,162 @@
+module/tests/test-rc-direction.sh
+  s_8f7f221b633e99::t_b4825a52e5f49a 388-406
+  s_8f7f221b633e99::t_909da173b4a6d9 1-328
+  s_8f7f221b633e99::t_7976d009bd8eef 329-387,429-431
+  s_8f7f221b633e99::t_0013609d80408c 407-428
+.lola-eval/tests/case-045-direction-plugin/task.yaml
+  s_8f7f221b633e99::t_1b9244b866d8c1 1-17
+module/skills/review-council/scripts/rc-prepare-direction.sh
+  s_8f7f221b633e99::t_82b50d3da729c3 1-104
+  s_8f7f221b633e99::t_032532819ccb88 105-120
+.lola-eval/tests/case-044-direction-non-goal/task.yaml
+  s_8f7f221b633e99::t_68fd97a689f75f 1-18
+module/skills/review-council/references/pipeline-states.md
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 44
+.lola-eval/tests/case-046-direction-no-purpose/starter/README.md
+  s_8f7f221b633e99::t_d71c16e39c3ea1 1-3
+.lola-eval/tests/case-044-direction-non-goal/starter/docs/notifiers.md
+  s_8f7f221b633e99::t_2c880cc175fc1b 1-4
+.lola-eval/tests/case-044-direction-non-goal/scaffold.sh
+  s_8f7f221b633e99::t_f27805d3791283 1-21
+module/skills/review-council/scripts/rc-check-direction.sh
+  s_8f7f221b633e99::t_c4437cc8115d54 1-13,15-17,20-22,24-26,28,30-46,54-63,65,69-129
+  s_8f7f221b633e99::t_0013609d80408c 14,18-19,23,27,29,64,66-68
+  s_8f7f221b633e99::t_b4825a52e5f49a 47-53
+.lola-eval/tests/case-046-direction-no-purpose/starter/notify.py
+  s_8f7f221b633e99::t_3e065851e17ba2 1-11
+module/skills/review-council/scripts/lib/prepare-emit.sh
+  s_8f7f221b633e99::t_9126d98136384f 70-106,134-137,225
+docs/batch-reviewing-prs.md
+  s_8f7f221b633e99::t_444260fee21e43 437-468
+module/tests/test-rc-doc-guards.sh
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 4088-4089
+  s_8f7f221b633e99::t_0013609d80408c 4077-4080,4083-4087,4090-4092
+  s_8f7f221b633e99::t_78b2a2db049c5c 4081-4082
+.lola-eval/tests/case-045-direction-plugin/prompt.md
+  s_8f7f221b633e99::t_45056b8fa56054 1-3
+module/skills/review-council/phases/delegate.md
+  s_8f7f221b633e99::t_048fdda0302eb7 42-43
+  s_8f7f221b633e99::t_0013609d80408c 459-478,483-489
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 479-482
+AGENTS.md
+  s_8f7f221b633e99::t_c7983f44c62fd9 55-58,97-100
+module/tests/test-rc-prepare-direction.sh
+  s_8f7f221b633e99::t_147036a057fc94 1-138
+.lola-eval/tests/case-043-direction-good-change/task.yaml
+  s_8f7f221b633e99::t_e4e5db653319c3 1-16
+module/skills/review-council/scripts/rc-render-report.sh
+  s_8f7f221b633e99::t_d1f531f00cc533 548-552
+.lola-eval/tests/case-045-direction-plugin/rubric.md
+  s_8f7f221b633e99::t_7c13349531287f 1-62
+.lola-eval/tests/case-045-direction-plugin/starter/notify.py
+  s_8f7f221b633e99::t_138f8a64581475 1-20
+module/agents/review-council-arbiter.md
+  s_8f7f221b633e99::t_0013609d80408c 110,116-118
+  s_8f7f221b633e99::t_6d512bbabaa089 119
+.lola-eval/tests/case-043-direction-good-change/prompt.md
+  s_8f7f221b633e99::t_fb046c9fc6c2dd 1-3
+module/skills/review-council/scripts/lib/direction.sh
+  s_8f7f221b633e99::t_98e83f291e48a2 1-118
+  s_8f7f221b633e99::t_1a9c4ef2c3adaa 119-145
+.lola-eval/tests/case-045-direction-plugin/starter/README.md
+  s_8f7f221b633e99::t_47bdc079de4566 1-8
+.lola-eval/tests/case-043-direction-good-change/rubric.md
+  s_8f7f221b633e99::t_02b2999f79571a 1-62
+module/skills/review-council/SKILL.md
+  s_8f7f221b633e99::t_0167464659264d 824-827
+  s_8f7f221b633e99::t_c578a5fe363658 1378,1471
+  s_8f7f221b633e99::t_b4825a52e5f49a 1255-1257
+  s_8f7f221b633e99::t_de4591da498fcc 158,291-292,312-315,417-418,737-756,795-797,821-823,830-832,1249-1254,1472-1477
+  s_8f7f221b633e99::t_0013609d80408c 828-829
+  s_8f7f221b633e99::t_c45f477f23716c 1036-1039
+  s_8f7f221b633e99::t_a26adb73372806 1478-1481
+.lola-eval/tests/case-043-direction-good-change/scaffold.sh
+  s_8f7f221b633e99::t_3e600419b8e1c6 1-25
+module/skills/review-council-debug/SKILL.md
+  s_8f7f221b633e99::t_2432aa089ca97f 493
+.lola-eval/tests/case-046-direction-no-purpose/scaffold.sh
+  s_8f7f221b633e99::t_a8c0ad3e4e0452 1-19
+.lola-eval/tests/case-044-direction-non-goal/starter/notify.py
+  s_8f7f221b633e99::t_4c815efc07af89 1-20
+.lola-eval/tests/case-045-direction-plugin/scaffold.sh
+  s_8f7f221b633e99::t_57d8344d29bd52 1-19
+.lola-eval/tests/case-043-direction-good-change/starter/notify.py
+  s_8f7f221b633e99::t_54e456e84a300b 1-20
+module/skills/review-council/scripts/lib/prepare-args.sh
+  s_8f7f221b633e99::t_17e4e1af4ca72f 45,131-144,186
+module/skills/review-council/phases/verify.md
+  s_8f7f221b633e99::t_0ef72f1c15ba8d 575-576,768-771
+  s_8f7f221b633e99::t_0013609d80408c 740-745
+  s_8f7f221b633e99::t_0edf3b856a32d7 772
+module/skills/review-council/scripts/lib/prepare-changes.sh
+  s_8f7f221b633e99::t_dd0739817ef689 382-386
+module/skills/review-council/scripts/rc-assemble-prompts.sh
+  s_8f7f221b633e99::t_b660a673fee61e 397,405
+.lola-eval/tests/case-046-direction-no-purpose/task.yaml
+  s_8f7f221b633e99::t_ccd11044ee83dd 1-16
+.lola-eval/tests/case-044-direction-non-goal/prompt.md
+  s_8f7f221b633e99::t_6c82cd08b3fac7 1-3
+module/skills/review-council/scripts/rc-render-direction.sh
+  s_8f7f221b633e99::t_b4b3840690fbd6 27-33
+  s_8f7f221b633e99::t_dae4589b335fe7 1-26
+module/agents/review-council-direction.md
+  s_8f7f221b633e99::t_0013609d80408c 31,33,77-79
+  s_8f7f221b633e99::t_0712ceeb440a55 80
+  s_8f7f221b633e99::t_b4825a52e5f49a 35-37
+  s_8f7f221b633e99::t_aaa5e654bb36bb 1-30,32,34,38-76,81-110
+.lola-eval/tests/case-046-direction-no-purpose/prompt.md
+  s_8f7f221b633e99::t_122243c829be11 1-3
+module/skills/review-council/phases/report.md
+  s_8f7f221b633e99::t_0013609d80408c 199-203
+  s_8f7f221b633e99::t_e5007796763b86 247-248
+scripts/review-open-prs.sh
+  s_8f7f221b633e99::t_1c45e92f5329e7 1010-1023,1039,1132-1134,1140-1144,1181-1182,1186-1187
+  s_8f7f221b633e99::t_863a7b60dba818 181-187,427,485-494,970-1009
+module/skills/review-council/scripts/jq/direction.jq
+  s_8f7f221b633e99::t_b4825a52e5f49a 41
+  s_8f7f221b633e99::t_3e7ef0e54d440b 81-83
+  s_8f7f221b633e99::t_4ed2dc77a3a694 1-40,42-80
+module/skills/review-council/scripts/jq/direction-render.jq
+  s_8f7f221b633e99::t_43126eda62b409 87-89
+  s_8f7f221b633e99::t_0013609d80408c 32,52
+  s_8f7f221b633e99::t_c6f05bbc19433e 1-31,33-51,53-86
+module/tests/test-review-open-prs.sh
+  s_8f7f221b633e99::t_d758453d9eb633 2406-2407
+  s_8f7f221b633e99::t_e222afca7c67cd 315-319,2311-2405
+README.md
+  s_8f7f221b633e99::t_30d2653137132d 70-72,337-364,368-371
+  s_8f7f221b633e99::t_0013609d80408c 365
+  s_8f7f221b633e99::t_e46fe739feaa48 366-367
+  s_8f7f221b633e99::t_c9cb9bc9792f7e 64-66
+  s_8f7f221b633e99::t_e1db860314d89e 372
+.lola-eval/tests/case-043-direction-good-change/starter/docs/notifiers.md
+  s_8f7f221b633e99::t_6db234fd3a51b3 1-4
+.lola-eval/tests/case-045-direction-plugin/starter/docs/notifiers.md
+  s_8f7f221b633e99::t_86737a1537a827 1-4
+module/skills/review-council/scripts/rc-lib.sh
+  s_8f7f221b633e99::t_818cd415a815e6 788-817
+.lola-eval/tests/case-044-direction-non-goal/rubric.md
+  s_8f7f221b633e99::t_ff58b18af5d05a 1-63
+.lola-eval/tests/case-044-direction-non-goal/starter/README.md
+  s_8f7f221b633e99::t_04a34c5a7587ea 1-8
+.lola-eval/tests/case-046-direction-no-purpose/rubric.md
+  s_8f7f221b633e99::t_851e52b609e62e 1-62
+.lola-eval/tests/case-043-direction-good-change/starter/README.md
+  s_8f7f221b633e99::t_98b24b8d494029 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e3ccd9308ac2ce8e7288e85bb1dfd5df80e2c90b",
+  "prompts": {},
+  "sessions": {
+    "s_8f7f221b633e99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67c9e307-8f08-4d1d-b249-d34efe9a6e2d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

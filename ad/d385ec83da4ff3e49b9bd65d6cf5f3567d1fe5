@@ -1,0 +1,27 @@
+module/skills/review-council/SKILL.md
+  s_8f7f221b633e99::t_b4825a52e5f49a 1249-1251
+module/skills/review-council/scripts/jq/direction.jq
+  s_8f7f221b633e99::t_b4825a52e5f49a 41
+module/tests/test-rc-direction.sh
+  s_8f7f221b633e99::t_b4825a52e5f49a 388-406
+module/agents/review-council-direction.md
+  s_8f7f221b633e99::t_b4825a52e5f49a 33,35-37
+module/skills/review-council/scripts/rc-check-direction.sh
+  s_8f7f221b633e99::t_b4825a52e5f49a 43-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "add385ec83da4ff3e49b9bd65d6cf5f3567d1fe5",
+  "prompts": {},
+  "sessions": {
+    "s_8f7f221b633e99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67c9e307-8f08-4d1d-b249-d34efe9a6e2d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

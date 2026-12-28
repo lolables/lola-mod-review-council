@@ -95,7 +95,11 @@ fi
 	echo "Base SHA:     ${base_sha}"
 	echo "Packs:        ${project_pack_names:-none}"
 	# Whether the operator gave review instructions, never what they said.
-	echo "Instructions: $([[ -n "$review_instructions" ]] && echo present || echo none)"
+	if [[ -n "$review_instructions" ]]; then
+		echo "Instructions: present"
+	else
+		echo "Instructions: none"
+	fi
 	if [[ -n "$pr_number" ]]; then
 		echo "PR:           #${pr_number} \"${pr_title}\" (${pr_url})"
 	else

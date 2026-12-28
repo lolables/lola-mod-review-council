@@ -52,6 +52,10 @@ host-agnostic.
   "Column 0 is the entire trust boundary" paragraph in `disposition.md`'s
   Step 3 prompt ↔ `case-022`–`case-025`, `case-027` and `case-036` fixtures.
 
+- `agents/review-council-direction.md` (reply shape, source rules, limits) ↔
+  `scripts/jq/direction.jq`. `test-rc-direction.sh` runs the agent's own reply
+  example through it. The brief written there ↔ `direction-render.jq`, which
+  renders both a single run and the batch digest.
 - `module/skills/review-council/VERSION` stamp format (`X.Y.Z`, `X.Y.Z+dev`)
   ↔ `.taskfiles/scripts/release-bump.sh` (writes it) ↔
   `module/skills/review-council/scripts/lib/council-version.sh` (reads it, for
@@ -90,7 +94,10 @@ Envoy were removed — update any reference to them you find.
 
 `module/agents/review-council-arbiter.md` is not a persona: it calibrates and
 validates verified findings (`verify.md` Step 4). Never give it a `divisor-`
-name — that prefix is the persona discovery glob.
+name — that prefix is the persona discovery glob. The same goes for
+`review-council-direction.md`, the opt-in "is this a good idea?" brief. It is
+private to the operator: nothing in `direction/` may reach the PR comment,
+learnings or another agent's prompt.
 
 ## Eval cases (`.lola-eval/tests/`)
 

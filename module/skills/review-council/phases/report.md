@@ -246,6 +246,8 @@ b. **Positive patterns** — record validated findings that led to accepted fixe
 
 c. **Evidence quality patterns** — record correction round outcomes (findings where agent's evidence was wrong but finding was real) and validator corrections (findings with inaccurate line numbers, wrong identifiers, or miscalibrated severity).
 
+Never record anything from `${session_dir}/direction/` as a learning: the brief is private to the operator, and a knowledge tool may be shared.
+
 Store all learnings via configured knowledge tool so future Prior Learnings queries surface them.
 
 If no knowledge layer is configured, write learnings to `${session_dir}/learnings.txt` as human-readable record. Available to future runs via Prior Run Awareness.

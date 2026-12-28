@@ -133,21 +133,16 @@ _rc_council_accounts="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/mod
 source "$_rc_council_accounts"
 unset _rc_council_version
 
-# council_install_lines <claude|opencode> -> one "Council version: <version>
-# (<scope>: <dir>)" line per review-council skill installed where lola installs
-# it for that host, project scope first: ./.claude/skills and
+# council_install_paths <claude|opencode> -> the two places lola installs the
+# review-council skill for that host, one "<scope><TAB><dir>" line each,
+# project scope first, whether or not anything is there: ./.claude/skills and
 # ${CLAUDE_CONFIG_DIR:-~/.claude}/skills for claude (CLAUDE_CONFIG_DIR because
 # claude loads from there; lola itself writes ~/.claude), ./.opencode/skills
-# and ${XDG_CONFIG_HOME:-~/.config}/opencode/skills for opencode. Which of two
-# installs the host loads is the host's decision, so both are named. Run from
-# HOME, the two claude locations are one directory, named once.
-#
-# An install with no VERSION file predates stamping, which is the stale
-# install this header exists to expose, so it says so rather than plain
-# "unknown". With no install at all, one line names both places looked in.
-council_install_lines() {
-	local cli="$1" project user dir scope version found=0
-	case "$cli" in
+# and ${XDG_CONFIG_HOME:-~/.config}/opencode/skills for opencode. Run from
+# HOME, the two claude locations are one directory, listed once, as user.
+council_install_paths() {
+	local project user
+	case "$1" in
 	opencode)
 		project="$PWD/.opencode/skills/review-council"
 		user="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/review-council"
@@ -157,13 +152,22 @@ council_install_lines() {
 		user="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/review-council"
 		;;
 	esac
-	for scope in project user; do
-		if [[ "$scope" == "project" ]]; then
-			dir="$project"
-			[[ "$dir" != "$user" ]] || continue
-		else
-			dir="$user"
-		fi
+	[[ "$project" == "$user" ]] || printf 'project\t%s\n' "$project"
+	printf 'user\t%s\n' "$user"
+}
+
+# council_install_lines <claude|opencode> -> one "Council version: <version>
+# (<scope>: <dir>)" line per install found. Which of two installs the host
+# loads is the host's decision, so both are named.
+#
+# An install with no VERSION file predates stamping, which is the stale
+# install this header exists to expose, so it says so rather than plain
+# "unknown". With no install at all, one line names both places looked in.
+council_install_lines() {
+	local paths scope dir version places="" found=0
+	paths=$(council_install_paths "$1")
+	while IFS=$'\t' read -r scope dir; do
+		places+="${places:+ or }${dir}"
 		[[ -d "$dir" ]] || continue
 		found=1
 		if [[ -e "$dir/VERSION" ]]; then
@@ -172,8 +176,26 @@ council_install_lines() {
 			version="unknown (no VERSION stamp: installed before versions were stamped)"
 		fi
 		echo "Council version: ${version} (${scope}: ${dir})"
-	done
+	done <<<"$paths"
 	if [[ "$found" -eq 0 ]]; then
-		echo "Council version: unknown (no review-council skill in ${project} or ${user})"
+		echo "Council version: unknown (no review-council skill in ${places})"
 	fi
+}
+
+# council_lacks_direction <claude|opencode> -> the first file an install found
+# there needs for --direction brief and does not have; nothing when every
+# install has them. Every install is held to it, because which one the host
+# loads is not ours to know. The agents sit two levels above the skill.
+council_lacks_direction() {
+	local paths dir file
+	paths=$(council_install_paths "$1")
+	while IFS=$'\t' read -r _ dir; do
+		[[ -d "$dir" ]] || continue
+		for file in "$dir/scripts/rc-check-direction.sh" "${dir%/skills/review-council}/agents/review-council-direction.md"; do
+			if [[ ! -f "$file" ]]; then
+				echo "$file"
+				return 0
+			fi
+		done
+	done <<<"$paths"
 }

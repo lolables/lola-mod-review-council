@@ -242,6 +242,34 @@ mkdir -p "$cdir/empty/proj"
 actual=$(cd "$cdir/empty/proj" && HOME="$cdir/empty" CLAUDE_CONFIG_DIR="" council_install_lines claude)
 assert_equals "$actual" "Council version: unknown (no review-council skill in $cdir/empty/proj/.claude/skills/review-council or $cdir/empty/.claude/skills/review-council)" \
 	"no install at all is reported rather than left out"
+
+echo ""
+echo "Test: council_lacks_direction holds every install of the chosen host to it"
+lacks() { (cd "$cdir/lp" && HOME="$cdir/lh" CLAUDE_CONFIG_DIR="" XDG_CONFIG_HOME="$cdir/lx" council_lacks_direction "$1"); }
+knows_direction() { # config-dir
+	mkdir -p "$1/skills/review-council/scripts" "$1/agents"
+	: >"$1/skills/review-council/scripts/rc-check-direction.sh"
+	: >"$1/agents/review-council-direction.md"
+}
+mkdir -p "$cdir/lp" "$cdir/lh"
+actual=$(lacks claude)
+assert_equals "$actual" "" "no install found: nothing to say"
+knows_direction "$cdir/lh/.claude"
+knows_direction "$cdir/lx/opencode"
+actual=$(lacks claude)
+assert_equals "$actual" "" "claude: a complete install passes"
+actual=$(lacks opencode)
+assert_equals "$actual" "" "opencode: a complete install passes"
+mkdir -p "$cdir/lp/.claude/skills/review-council"
+actual=$(lacks claude)
+assert_equals "$actual" "$cdir/lp/.claude/skills/review-council/scripts/rc-check-direction.sh" "a stale project install beside a good user one is named"
+knows_direction "$cdir/lp/.claude"
+mkdir -p "$cdir/lh/.claude/skills/review-council" && rm "$cdir/lh/.claude/agents/review-council-direction.md"
+actual=$(lacks claude)
+assert_equals "$actual" "$cdir/lh/.claude/agents/review-council-direction.md" "and a stale user install beside a good project one"
+rm "$cdir/lx/opencode/agents/review-council-direction.md"
+actual=$(lacks opencode)
+assert_equals "$actual" "$cdir/lx/opencode/agents/review-council-direction.md" "opencode: the agents beside its skills directory"
 rm -rf "$cdir"
 
 for lib in target.sh prs.sh; do

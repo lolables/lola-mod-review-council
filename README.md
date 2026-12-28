@@ -68,6 +68,9 @@ still blocks, with a note that its explanation could not be read. Its name sits 
 `divisor-*` prefix so reviewer discovery never dispatches it as a persona. If your AI tool cannot dispatch an agent by
 name, the council inlines the arbiter's file into a generic subagent instead.
 
+A twelfth, `review-council-direction.md`, is not a reviewer either. It runs only when you ask for a
+[direction brief](#is-this-a-good-idea).
+
 Each reviewer agent reviews independently and returns a verdict. The council verifies every finding against actual file
 content — stripping fabricated evidence — then produces a unified result: **APPROVE** or **REQUEST CHANGES**.
 
@@ -242,7 +245,7 @@ you use another tool, substitute its config directory (`.cursor/`, `.gemini/`, e
    mkdir -p .claude/agents .claude/skills
    ```
 
-3. Copy the eleven agent files — ten reviewers and the arbiter:
+3. Copy the agent files — the reviewers, the arbiter and the direction agent:
 
    ```bash
    cp /tmp/review-council/module/agents/*.md .claude/agents/
@@ -340,6 +343,45 @@ under "Step 0: INTERPRET INPUT" in
 [the skill itself](module/skills/review-council/SKILL.md) (installed as
 `.claude/skills/review-council/SKILL.md`). This is the module's own file, not
 the `AGENTS.md` in your project that Extension Points asks you to edit.
+
+### Is this a good idea?
+
+The council reviews whether a change is well made. To also ask whether it should be made, add `--direction brief`, or
+just ask:
+
+```
+/review-council 42 --direction brief
+/review-council is this a good idea?
+```
+
+One extra agent weighs the change against the project's documented purpose, what it would cost to maintain, and whether
+it belongs in core, a plugin or something you already have. The result is printed at the very end of the run and added
+to `report.md`:
+
+```
+DIRECTION: worth a look
+Purpose:  Send build events to people who care about them.
+          README.md: "A small notifier for build events."
+For:      Teams that live in chat would see failures sooner.
+Concern:  Adds a second notification path to maintain.
+          docs/hooks.md: "Notifiers receive every event through the hook."
+Ask:      Could this use the existing notifier hook?
+          docs/hooks.md: "Notifiers receive every event through the hook."
+```
+
+- **It is private.** It never appears in the PR comment, and it never changes the verdict or skips a reviewer.
+- **It must show its source.** A script checks each quote and drops anything it cannot find, and says how many it
+  dropped. Quotes about the project must predate the change, so a PR cannot edit the README and be judged by its own
+  edit. A real quote does not prove the point made from it: that judgment is yours.
+- **"Nothing to raise about the idea itself" is a normal answer.** It can sit beside REQUEST CHANGES: a good idea may
+  still have bugs. At most one question may have no source. It is labelled "Just curious".
+- **"Incomplete" means it could not tell.** You see it when the agent gave no usable answer, or when the PR could not be
+  checked out and nothing in the change alone stood out: the project's own docs and code were never read. It also
+  appears when points were raised but no base commit could be found to check their quotes against.
+- It needs a change to judge, so it is skipped for a whole-project code review. Spec reviews always qualify.
+
+It is off by default and costs one more agent per review. For a whole queue, see
+[Batch reviewing PRs](docs/batch-reviewing-prs.md#asking-whether-each-pr-is-a-good-idea).
 
 ### Posting the verdict to a PR
 
@@ -603,11 +645,12 @@ watch a run.
 
 ## How It Works
 
-The `/review-council` command is a re-entrant state machine: fourteen phases,
+The `/review-council` command is a re-entrant state machine,
 implemented as a hybrid of bash scripts for the deterministic work and LLM
 phase files for the judgment work, each loaded only when the pipeline reaches
 it. Not every phase runs on every review — Decompose, Subsystem Triage, Cost
-Estimate, Quality Gates, Disposition, Iterate and Post are conditional.
+Estimate, Quality Gates, Direction, Disposition, Iterate and Post are
+conditional.
 
 See **[the pipeline reference](docs/dev/pipeline.md)** for the full phase
 table, the pipeline flowchart, what each phase does, the session cache each run

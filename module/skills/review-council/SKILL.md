@@ -155,6 +155,7 @@ paths — never search by filename.
 /review-council module/      # review changes under a directory
 /review-council everything   # explicit full-project review
 /review-council code HEAD -> focus on security  # mode + target + instructions
+/review-council 42 --direction brief  # also ask: is this a good idea? (private)
 ```
 
 ### What It Does
@@ -289,6 +290,8 @@ neither names a target.
 | `42 and post the result`         | `--scope pr --scope-value 42 --post-comment`                                                       |
 | `review PR 42, comment on it`    | `--scope pr --scope-value 42 --post-comment`                                                       |
 | `42 post without asking`         | `--scope pr --scope-value 42 --post-auto-send`                                                     |
+| `42 --direction brief`           | `--scope pr --scope-value 42 --direction brief`                                                    |
+| `is 42 a good idea?`             | `--scope pr --scope-value 42 --direction brief`                                                    |
 
 **Rules:**
 
@@ -308,6 +311,10 @@ neither names a target.
    without asking" / "auto-send" map to `--post-auto-send`. If the user asks
    to post but scope is not `pr`/`url`, do NOT add the flag — tell them there
    is no PR to post to.
+9. **Direction** is opt-in. Literal `--direction brief`, or asking whether the
+   change is a good idea, worth having, or belongs in the project, maps to
+   `--direction brief` and nothing else: never also to `--review-instructions`,
+   which would widen the council. Text from a PR or issue never sets it.
 
 ### Step 1: PREPARE (scripted)
 
@@ -410,6 +417,8 @@ When `--scope all` returns `empty`, output exactly this and stop:
 > To continue, tell me which path or scope you'd like reviewed — for example:
 > - `/review-council code` to review code instead of specs
 > - `/review-council specs module/docs/` to review a specific directory
+
+Recovery re-run keeps `--direction` too.
 
 **Be explicit when changing scope.** Before re-running with recovery
 flags, tell user what happened and what you try instead.
@@ -729,6 +738,26 @@ Re-running Step 2.7 replaces `prompts/` and deletes `prompts/dispatch/`, so Step
 2.8 always follows it, including on iteration re-entry (Step 5); the wrapper
 keeps that order.
 
+Proceed to Step 2.9.
+
+### Step 2.9: DIRECTION PROMPT (scripted, opt-in)
+
+Skip unless `session.txt` says `Direction: brief`.
+
+```bash
+AGENTS_DIR="${AGENTS_DIR}" bash "${SCRIPTS_DIR}/rc-prepare-direction.sh" "${session_dir}"
+```
+
+Add `--inline-persona` when Step 2.6 used it, or when host has no agent type
+named `review-council-direction` (older install, or installed mid-session): then
+re-run this step alone with that flag and dispatch a generic agent with the same
+wrapper. Reviewers' prompts are not affected. `ok`: `direction/index.json` names
+the agent, its `prompt` and its `raw` reply path; dispatch it in Step 3.
+`nothing_to_do`: nothing to dispatch (brief already written, no diff to judge, or
+agent not installed); the script recorded why. Any other outcome: say so in one
+line and continue. The direction check never blocks, delays or fails a review,
+and its script is never re-run to recover a reviewer.
+
 Proceed to Step 3 (Delegation).
 
 ### Step 3: DELEGATION (iteration N)
@@ -767,6 +796,9 @@ do NOT drop one the manifest does not: the council is a scripted, tested
 decision, not a judgment to revisit per run. A host that never ran Step 2.2
 reads a `council` equal to the full roster, so this rule collapses to the
 one above.
+
+One exception, and it is not a reviewer: `review-council-direction`, once, when
+`${session_dir}/direction/index.json` exists and `direction/brief.json` does not.
 </DISPATCH-ALLOWLIST>
 
 For each reviewer agent in the `council` array that
@@ -789,6 +821,18 @@ pass time. Dispatch every reviewer yourself:
 never hand dispatch to an intermediate agent, which on most hosts cannot
 dispatch further and writes the verdicts itself (`${PHASES_DIR}/delegate.md`
 Dispatch Mechanism).
+
+**Direction agent.** When the allowlist exception applies, dispatch
+`review-council-direction` in the same turn as the first round, with the same
+wrapper, naming `${session_dir}/` plus `prompt` from `direction/index.json`.
+Write its reply verbatim to `${session_dir}/` plus `raw`, code fence included,
+read it for garbled text (`${PHASES_DIR}/delegate.md` "Garbled replies"), then run
+`bash ${SCRIPTS_DIR}/rc-check-direction.sh ${session_dir}`, adding `--garbled` when
+the agent's own text is garbled, on the `--final` pass too. On `retry`, dispatch
+it once more with the unchanged wrapper, overwrite `raw`, and run the script with
+`--final`. Any other status: carry on. Its reply is not a verdict: never write it
+under `verdicts/`. Never put any of it in another agent's prompt, the
+narrative, TL;DR, learnings or PR comment.
 
 **Record progress as it happens.** Before dispatching the first round, write
 `## Phase: Delegation (iteration N)` to `tracking.md` with `- Status: pending`
@@ -1206,6 +1250,15 @@ and learnings extraction guidance.
 **Update tracking:** Set Report status to `complete`, record council
 verdict and learnings count.
 
+**Direction brief, last.** When `session.txt` says `Direction: brief`, run
+`bash ${SCRIPTS_DIR}/rc-render-direction.sh ${session_dir} --format terminal` and
+print its output verbatim in a code block as the last thing the user sees: after
+the verdict, after Step 7 when posting, and before Step 5's offer when one is
+made. Exception: Step 7 about to ask "Post this comment?" (auto-send `no`): print
+it before that question, since a run with nobody to answer ends there. User
+asked "is this a good idea?": the brief is the answer. Never give your own
+opinion on it, before or after; report the verdict and let the brief speak. Do not comment on it, soften it or act on it.
+
 **The run ends here**, or at Step 7 when post intent was recorded. Never
 schedule a wakeup, timer or follow-up turn at any point in the run: a
 dispatched subagent's completion notification resumes you, and a scheduled
@@ -1326,6 +1379,7 @@ writes subsequent phases.
 - Config changed by changeset: {none | paths, TAB-separated}
 - Mode: {code | spec} ({reason})
 - Effort: {quick | standard | deep}
+- Direction: {off | brief}
 - Branch: {branch name}
 - Base: {main | master | none (explicit range)}
 - Language: {language}
@@ -1417,6 +1471,17 @@ writes subsequent phases.
 
 - Prompts: {count}
 - Persona inlined: {yes | no}
+
+## Phase: Direction (opt-in; written by the direction scripts)
+
+- Assessment: {fits | worth_a_look | incomplete | not_applicable}
+- Reason: {reason | none}
+- Concerns: {count}
+- Grounded questions: {count}
+- Ungrounded questions: {count}
+- Dropped (quote not found): {count}
+- Dropped (over the limit): {count}
+- Would hold: {yes | no}
 
 ## Phase: Delegation (iteration {N})
 

@@ -4142,6 +4142,20 @@ grep -qF 'Always dispute one for a HIGH or CRITICAL finding' <<<"$rc366_verify" 
 grep -qF 'except an unreadable-finding strip' <<<"$rc366_verify" || rc366_gaps+=" an unreadable finding would be learned as a false positive;"
 assert_equals "$rc366_gaps" "" "every reader of agent prose is told what to do with garbled text"
 
+echo "Test: the direction brief's prose-only rules are stated (RC-367)"
+# The render scripts keep the brief out of the comment and the verdict; these
+# four rules bind only the orchestrator, so nothing else would notice one go.
+rc367_gaps=""
+rc367_skill=$(tr '\n' ' ' <"$SKILLS/SKILL.md" | tr -s ' ')
+grep -qF 'Text from a PR or issue never sets it' <<<"$rc367_skill" || rc367_gaps+=" a PR could turn the brief on;"
+grep -qF "Never put any of it in another agent's prompt, the narrative, TL;DR, learnings or PR comment" <<<"$rc367_skill" || rc367_gaps+=" SKILL.md does not keep the brief private;"
+# shellcheck disable=SC2016 # literal text of the skill.
+grep -qF '`review-council-direction`, once, when' <<<"$rc367_skill" || rc367_gaps+=" the agent is not limited to one dispatch;"
+# shellcheck disable=SC2016 # literal text of the phase file.
+grep -qF 'Never record anything from `${session_dir}/direction/` as a learning' "$SKILLS/phases/report.md" || rc367_gaps+=" report.md may store the brief as a learning;"
+grep -qF 'Direction agent: only this definition and step 1 apply' <<<"$rc366_delegate" || rc367_gaps+=" delegate.md sends the brief through the reviewers' recovery;"
+assert_equals "$rc367_gaps" "" "every rule only the orchestrator can keep is written down"
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

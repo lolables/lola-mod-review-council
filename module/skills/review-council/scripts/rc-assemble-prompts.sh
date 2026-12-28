@@ -297,14 +297,6 @@ fill() { # text key=value...
 	printf '%s' "$out$fill_plain"
 }
 
-# <text> in a code fence one backtick longer than its longest backtick run, so
-# nothing in an untrusted block can close it and pass for prompt text.
-fenced() { # info text
-	local fence='```'
-	while [[ "$2" == *"$fence"* ]]; do fence+='`'; done
-	printf '%s%s\n%s\n%s\n' "$fence" "$1" "$2" "$fence"
-}
-
 # The agent's focus cell from the Focus areas table, if it has a row: the Code
 # Review Focus column for a code reviewer, Spec Review Focus for a spec one.
 focus_for() { # base code|spec
@@ -425,13 +417,7 @@ fi
 
 # The PR body: the lines between the first `--- BODY ---` and the next
 # `--- END BODY ---`, read the way prepare-context.sh reads it.
-pr_body=""
-if [[ -f "$session_dir/pr-metadata.txt" ]]; then
-	pr_body=$(awk '
-		!on && $0 == "--- BODY ---" { on = 1; next }
-		on && $0 == "--- END BODY ---" { exit }
-		on { print }' "$session_dir/pr-metadata.txt")
-fi
+pr_text_body=$(pr_body "$session_dir")
 # Each block is a heading, the fenced data and the section telling the reviewer
 # the data is untrusted, followed by a blank line.
 optional_text=""
@@ -439,7 +425,7 @@ optional_block() { # heading info text untrusted_section
 	[[ -n "$3" ]] || return 0
 	optional_text+="## $1"$'\n\n'"$(fenced "$2" "$3")"$'\n\n'"${sec[$4]}"$'\n\n'
 }
-optional_block "PR Description" "" "$pr_body" "PR Description untrusted"
+optional_block "PR Description" "" "$pr_text_body" "PR Description untrusted"
 # delegate.md "Spec Review Delegation" gives spec reviewers every optional block
 # but the PR description, so it is kept apart from the rest.
 pr_text="$optional_text"

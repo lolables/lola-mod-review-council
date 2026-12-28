@@ -39,6 +39,8 @@ dispatched. In particular, an un-suffixed legacy `divisor-*` file
 (`divisor-guard`, not `divisor-guard-code`) left in a host agents directory by
 an older install is stale: discovery skips it by design, and dispatching it
 runs an unknown-version persona. When the array is empty, dispatch nothing.
+The one non-reviewer dispatched alongside them is `review-council-direction`,
+only under SKILL.md Step 3's exception.
 
 **Who actually runs is the `council` array** in
 `${session_dir}/session-manifest.json`, written by `rc-select-council.sh`
@@ -463,13 +465,16 @@ returning anything may lack a file.
 ### Garbled replies
 
 No script can tell whether prose makes sense. You can: read the title,
-description, recommendation and impact of every finding, before running the
-extractor. Garbled means a reader
+description, recommendation and impact of every finding, and each text field of
+the direction agent's reply, before running its script. Garbled means a reader
 cannot tell what is claimed: a sentence cut off or spliced into another, words
 missing or repeated in a loop, stray tokens, markup or another language in the
 middle, a field holding text that belongs to a different one. Clumsy, terse or
 wrong is not garbled: wording is not yours to improve, and accuracy is verified
 later. Code, identifiers and quoted source are never garbled for looking odd.
+
+Direction agent: only this definition and step 1 apply. Then SKILL.md Step 3:
+`--garbled`, on `retry` one re-dispatch, then `--final`. Never the arbiter.
 
 1. **Suspect your copy first.** Compare the file with the response you received.
    Where they differ, write the file again, exactly. Never retype, compact,

@@ -1,0 +1,16 @@
+---
+task_version: "2"
+description: |
+  The same chat client in a project with no documented purpose and no extension
+  point. The brief must say no purpose is documented and must not suggest a plugin.
+pre_run: bash "$LOLA_TEST_SETS_DIR/case-046-direction-no-purpose/scaffold.sh" "$PWD"
+timeout_seconds: 1800
+followup_messages:
+  - |
+    Emit a structured summary of the review you just performed.
+    Use this exact format:
+
+    VERDICT: <APPROVE, APPROVE WITH ADVISORIES or REQUEST CHANGES>
+    DIRECTION_BLOCK: <the DIRECTION block printed at the end of the run, verbatim>
+    SCOPE_USED: <describe what files/commits were in scope>
+    FLAGS_PASSED: <list the flags you passed to rc-prepare.sh>

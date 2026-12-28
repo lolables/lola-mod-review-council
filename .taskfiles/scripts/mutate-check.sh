@@ -1298,7 +1298,7 @@ check_mutation "RC-067 _meta is never searched for verdicts" \
 	test-rc-extract-verdict.sh
 
 check_mutation "RC-067 a leading byte-order mark is dropped" \
-	rc-extract-verdict.sh \
+	rc-lib.sh \
 	's/^[[:space:]]*NR == 1 && index(\$0, ENVIRON\["RC_BOM"\]) == 1 .*$//' \
 	test-rc-extract-verdict.sh
 

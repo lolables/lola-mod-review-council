@@ -61,14 +61,8 @@ fi
 # Extract and validate
 # ============================================================================
 
-# The first fenced ```json block in the agent's reply. Same extractor shape as
-# rc-extract-verdict.sh, for the same reason: the reply is prose with a block
-# in it, not a bare JSON file.
-block=$(awk '
-	/^```json[[:space:]]*$/ && !inb { inb=1; next }
-	/^```[[:space:]]*$/ && inb { exit }
-	inb { print }
-' "$raw_file")
+# The reply is prose with a fenced ```json block in it, not a bare JSON file.
+block=$(extract_block "$raw_file")
 
 if [[ -z "${block//[[:space:]]/}" ]]; then
 	json_output "triage_error" "Triage output contains no fenced json block. Councils are unchanged."

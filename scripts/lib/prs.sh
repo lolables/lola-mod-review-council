@@ -207,6 +207,11 @@ declare -A REVIEWED_IS_OURS
 #   IGNORED_APPROVED[]  the forge reports the PR as approved, nobody authorised
 #                 has asked for a review since the last verdict, and the caller
 #                 set IGNORE_APPROVED. Always empty when it did not.
+#   APPROVED_MOVED[]    the part of IGNORED_APPROVED whose head was pushed after
+#                 the approval and has no council verdict: nobody has
+#                 looked at those commits
+#   APPROVED_UNCLEAR[]  the part whose approval could not be placed before or
+#                 after the last push, and has no council verdict at head
 #   IGNORED_OLD[]  last updated before SINCE. Always empty when it is unset.
 #   FOREIGN[]     "<pr>:<login>" — a marker this account did not post
 #   REQ_PR[] REQ_LOGIN[] REQ_AT[]   the outstanding authorised requests
@@ -280,13 +285,15 @@ load_council_accounts() {
 classify_prs() {
 	local prs_raw="$1"
 	local pr head comments_json verdict_tsv reviewed reviewed_at foreign spent_here
-	local reviewed_by reviewed_ours updated approved
+	local reviewed_by reviewed_ours updated approved covers
 
 	UNREVIEWED=()
 	STALE=()
 	SKIPPED=()
 	IGNORED=()
 	IGNORED_APPROVED=()
+	APPROVED_MOVED=()
+	APPROVED_UNCLEAR=()
 	IGNORED_OLD=()
 	REQUESTED=()
 	FOREIGN=()
@@ -396,6 +403,17 @@ classify_prs() {
 				REQUESTED+=("$pr")
 			else
 				IGNORED_APPROVED+=("$pr")
+				# Still left out, but named: an approval given before the last
+				# push says nothing about what was pushed. Not worth a request
+				# when the council has already reviewed this head.
+				if [[ "$reviewed" != "$head" ]]; then
+					covers="$(forge_approval_covers "$pr" "$head")"
+					case "$covers" in
+					current) ;;
+					moved) APPROVED_MOVED+=("$pr") ;;
+					*) APPROVED_UNCLEAR+=("$pr") ;;
+					esac
+				fi
 			fi
 			continue
 		fi

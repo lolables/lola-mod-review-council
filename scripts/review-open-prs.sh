@@ -205,10 +205,10 @@
 #
 # Note what reviewDecision does not track: unless the branch is protected with
 # "dismiss stale approvals", GitHub keeps an approval across later pushes, so a
-# PR approved and then pushed to is skipped with those new commits unreviewed.
-# The plan lists every PR skipped this way; use --include-approved where pushes
-# after approval matter. --ignore-approved, the flag this used to need, is
-# still accepted.
+# PR approved and then pushed to is still skipped. The plan, and the end of a
+# --run, name each one whose new commits the council has not reviewed, with its
+# URL, so you can review it on its own. --ignore-approved, the flag this used
+# to need, is still accepted.
 #
 # A cutoff date:
 #
@@ -815,6 +815,32 @@ for pr in "${QUEUE[@]}"; do
 	QUEUE_DISPLAY+=("${pr}[${EFFORT[$pr]}]")
 done
 
+# The approved PRs this run left out whose newest commits nobody has looked at,
+# each with the URL that targets it. Printed in the plan, and again when a --run
+# ends, by which time the plan has long scrolled away.
+approved_notice() {
+	if [[ "${#APPROVED_MOVED[@]}" -gt 0 ]]; then
+		echo "Approved, then pushed to (skipped, new commits not reviewed):"
+		list_prs "${APPROVED_MOVED[@]}"
+	fi
+	if [[ "${#APPROVED_UNCLEAR[@]}" -gt 0 ]]; then
+		echo "Approved, but could not tell whether commits followed (skipped):"
+		list_prs "${APPROVED_UNCLEAR[@]}"
+	fi
+	if [[ "$((${#APPROVED_MOVED[@]} + ${#APPROVED_UNCLEAR[@]}))" -gt 0 ]]; then
+		echo "  To review one: ${0##*/} <url> --run"
+	fi
+}
+
+list_prs() { # pr...
+	local pr label url
+	for pr in "$@"; do
+		label="$(forge_pr_label "$pr")"
+		url="$(forge_pr_url "$pr")"
+		echo "  ${label}  ${url}"
+	done
+}
+
 # ---- Report the plan -------------------------------------------------------
 echo "Repository: ${REPO}"
 echo "Forge: ${FORGE} (${FORGE_HOST})"
@@ -852,6 +878,7 @@ if [[ -n "$SINCE" ]] && [[ -z "$TARGET_PR" ]]; then
 fi
 if [[ "$IGNORE_APPROVED" -eq 1 ]] && [[ -z "$TARGET_PR" ]]; then
 	echo "Ignored (approved): ${IGNORED_APPROVED[*]:-(none)}"
+	approved_notice
 fi
 if [[ "${#council_accounts[@]}" -gt 0 ]]; then
 	council_named="$(printf '%s, ' "${council_accounts[@]}")"
@@ -1194,6 +1221,9 @@ for pr in "${QUEUE[@]}"; do
 done
 
 # ---- Summary ---------------------------------------------------------------
+if [[ "$RUN" -eq 1 ]]; then
+	approved_notice
+fi
 if [[ "$RUN" -eq 1 ]]; then
 	if [[ "${#failures[@]}" -gt 0 ]]; then
 		echo "Completed with ${#failures[@]} failed ${PR_NOUN}(s): ${failures[*]}" >&2

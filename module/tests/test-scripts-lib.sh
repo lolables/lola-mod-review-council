@@ -309,6 +309,10 @@ gh() {
 		[[ "${STUB_VIEW_FAILS:-0}" -eq 0 ]] || return 1
 		printf '%s\tccccccc\n' "$3"
 		;;
+	*authorCanPushToRepository*)
+		[[ -n "${STUB_REVIEWS:-}" ]] || return 1
+		printf '%s' "$STUB_REVIEWS"
+		;;
 	*"--json reviewDecision"*)
 		[[ -n "${STUB_DECISIONS:-}" ]] || return 1
 		awk -F'\t' -v pr="$3" '$1 == pr { print $2 }' <<<"$STUB_DECISIONS"
@@ -760,6 +764,35 @@ rc=0
 # shellcheck disable=SC2310 # The exit status IS the answer this case asserts on.
 forge_is_approved 1 || rc=$?
 assert_equals "$rc" "1" "a broken lookup fails open to reviewing"
+
+echo ""
+echo "Test: forge_approval_covers places the approval against the head"
+nodes() { printf '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[%s]}}}}}' "$1"; }
+approval_by() { printf '{"authorCanPushToRepository":%s,"commit":{"oid":"%s"}}' "$1" "$2"; }
+at_head=$(approval_by true headsha)
+at_old=$(approval_by true old)
+stranger=$(approval_by false headsha)
+check_covers() { # want nodes label
+	local got
+	STUB_REVIEWS=$(nodes "$2")
+	got=$(forge_approval_covers 1 headsha)
+	assert_equals "$got" "$1" "$3"
+}
+check_covers current "$at_head" "approved at head"
+check_covers moved "$at_old" "approved before a push"
+check_covers current "$at_old,$at_head" "re-approved at head"
+check_covers moved "$at_old,$stranger" "an approval without push rights hides nothing"
+check_covers unknown "$stranger" "nor is one an approval on its own"
+unnamed=$(approval_by true '')
+check_covers unknown "$unnamed" "a commit the forge does not name"
+check_covers unknown "" "no approvals at all"
+STUB_REVIEWS='not json'
+got=$(forge_approval_covers 1 headsha)
+assert_equals "$got" unknown "an unreadable answer"
+STUB_REVIEWS=""
+got=$(forge_approval_covers 1 headsha)
+assert_equals "$got" unknown "a failed lookup"
+STUB_REVIEWS=""
 
 echo ""
 echo "Test: classify_prs sets approved PRs aside only when the caller asks"

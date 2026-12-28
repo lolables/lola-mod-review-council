@@ -367,10 +367,25 @@ still wants attention, and an unreadable answer costs you a redundant review
 rather than a silent miss. GitLab has no `reviewDecision`; what counts as
 approved there is in [How GitHub notions map](#how-github-notions-map).
 
-**Commits pushed after an approval are not noticed.** Unless the branch is
-protected with "dismiss stale approvals", GitHub keeps an approval across later
-pushes, so a PR approved and then pushed to is skipped with those new commits
-unreviewed. Use `--include-approved` where that matters.
+**Commits pushed after an approval are pointed out, not reviewed.** Unless the
+branch is protected with "dismiss stale approvals", GitHub keeps an approval
+across later pushes. Such a PR is still skipped, but the plan names it, and so
+does the end of a `--run`:
+
+```
+Ignored (approved): 212 207 198
+Approved, then pushed to (skipped, new commits not reviewed):
+  #207  https://github.com/acme/widgets/pull/207
+  To review one: review-open-prs.sh <url> --run
+```
+
+A PR is left off this list when the council has already reviewed its latest
+commit. Any push counts, including a rebase or a merge from the base branch.
+GitHub records which commit each approval was given on, and only approvals from
+accounts that can push to the repository are considered, on both forges. GitLab does
+not record it, so there the time of the last approval is compared with the time
+of the last push. When neither can be read, the PR is listed as one the script
+could not tell about.
 
 `--ignore-approved`, the flag this used to need, is still accepted.
 

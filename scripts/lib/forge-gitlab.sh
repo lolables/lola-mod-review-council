@@ -266,6 +266,40 @@ forge_is_approved() {
 		jq -e '.approved == true and ((.approved_by // []) | length > 0)' >/dev/null 2>&1
 }
 
+# forge_approval_covers <mr> <head-sha> -> `current`, `moved` or `unknown`, as
+# in forge-github.sh.
+#
+# GitLab does not say which commit was approved, so the newest approval is
+# compared with the time <head-sha> was pushed: the creation time of the MR
+# version that has it as head. An instance too old to report approved_at, or a
+# version list that does not hold the head yet, is `unknown`.
+#
+# approved_by lists everyone who approved, whether or not a rule counts them, so
+# only an approver who can push does, as on GitHub. Approvers are tried newest
+# first and the first who can push decides, which keeps it to one lookup when,
+# as usual, everyone can.
+forge_approval_covers() {
+	local approvals versions approvers pushed at login
+	approvals="$(_gl_get "merge_requests/$1/approvals")" || approvals=""
+	versions="$(_gl_list "merge_requests/$1/versions?per_page=100")" || versions=""
+	pushed="$(printf '%s' "$versions" | jq -r --arg head "$2" "$GITLAB_UTC_STAMP_JQ"'
+		[ .[]? | select(.head_commit_sha == $head) ] | max_by(.id) | .created_at // "" | utc_stamp' 2>/dev/null)" || pushed=""
+	approvers="$(printf '%s' "$approvals" | jq -r "$GITLAB_UTC_STAMP_JQ"'
+		[ .approved_by[]? | {at: (.approved_at // "" | utc_stamp), login: .user.username}
+			| select(.at != "" and (.login | type) == "string") ]
+		| sort_by(.at) | reverse | .[] | [.at, .login] | @tsv' 2>/dev/null)" || approvers=""
+	if [[ -n "$pushed" ]]; then
+		while IFS=$'\t' read -r at login; do
+			[[ -n "$login" ]] || continue
+			# shellcheck disable=SC2310 # a predicate; its status is the answer.
+			forge_member_can_write "$login" || continue
+			if [[ "$at" < "$pushed" ]]; then printf 'moved'; else printf 'current'; fi
+			return 0
+		done <<<"$approvers"
+	fi
+	printf 'unknown'
+}
+
 # forge_pr_meta <mr> -> {changedFiles, author: {is_bot}, files: [{path}]} in the
 # shape effort_for reads from gh, or empty when the MR cannot be read.
 #

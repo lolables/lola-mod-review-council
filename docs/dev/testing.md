@@ -26,15 +26,15 @@ layer by layer, as separate jobs, rather than calling that target.
 
 | Workflow | Runs | On |
 |----------|------|-----|
-| `.github/workflows/test.yml` | One job per test layer | `ubuntu-latest` (every layer; unit as three shards, degraded as one job per tool); `macos-latest` (unit as three shards, e2e, mutate-expressions) |
+| `.github/workflows/test.yml` | One job per test layer | `ubuntu-latest` (every layer; unit as three shards, degraded as one job per tool); `macos-latest` on demand only (unit as three shards, e2e, mutate-expressions) |
 | `.github/workflows/megalinter.yml` | Linting | `ubuntu-latest` |
 
 `test.yml` is a two-dimensional matrix — layers by operating systems — plus a
 gating job that depends on all of them. Pushes and pull requests run unit,
-e2e, release and degraded on Ubuntu and three layers (unit, e2e,
-mutate-expressions) on macOS, thirteen jobs; the nightly schedule and a manual
-dispatch run the mutation layer on Ubuntu and mutate-expressions on macOS, two
-jobs. The matrix job and the gating
+e2e, release and degraded on Ubuntu, eight jobs; the nightly schedule and a
+default manual dispatch run the mutation layer on Ubuntu, one job; a dispatch
+with `suite=macos` runs three layers (unit, e2e, mutate-expressions) on macOS,
+five jobs. The matrix job and the gating
 job are easy to confuse: the matrix job has the id `test` and displays per leg
 as `<layer> (<os>)`, while the gating job has the id `test-result` and displays
 as `test`.
@@ -52,9 +52,9 @@ Unit runs as three shards — `unit-1/3`, `unit-2/3`, `unit-3/3` — each
 macOS against the 20-minute limit and was cancelled on its last suite. The
 runner deals the discovered suites round-robin, so the shards stay balanced as
 suites are added and together always cover the whole tree; that holds only if
-every shard runs, so RC-287 in `test-rc-doc-guards.sh` fails unless the
-workflow lists exactly `1/n` through `n/n`. To change the count, rename every
-entry together.
+every shard runs, so RC-287 in `test-rc-doc-guards.sh` fails unless each of the
+workflow's layer lists, Ubuntu's and macOS's, holds exactly `1/n` through `n/n`.
+To change the count, rename every entry together.
 
 Degraded runs as one layer per hidden tool — `degraded-jsonschema`,
 `degraded-gh`, `degraded-glab` — each `task test:degraded -- <tool>`. As a
@@ -81,9 +81,18 @@ branch with `gh workflow run test.yml --ref <branch>`. GitHub disables a public
 repository's schedules after 60 days without activity, so a quiet repository
 also stops running this layer until a schedule is re-enabled.
 
-macOS runs only the unit, e2e and mutate-expressions layers: the others are
-excluded per layer in the matrix's `exclude:` list, and mutate-expressions is
-added for macOS alone by its `include:` entry. The macOS leg exists to prove the shipped scripts run under BSD
+macOS runs on demand only, because its jobs failed too often to sit on every
+pull request:
+
+```bash
+gh workflow run test.yml --ref <branch> -f suite=macos
+```
+
+Nothing runs it for you, so a BSD-only break can reach `main` unseen. Dispatch it
+for a change to shell code that leans on `sed`, `date`, `readlink`, `mktemp` or
+`awk`, and before a release.
+
+It runs only the unit, e2e and mutate-expressions layers. The macOS leg exists to prove the shipped scripts run under BSD
 userland (`sed`, `readlink`, `date`, `mktemp`), and those two layers are the
 ones that run them. degraded, release and mutate re-run the same scripts under
 PATH, release-tooling and harness variations whose logic does not depend on the
@@ -98,8 +107,8 @@ the target and reports it `applies`, so it runs every expression through BSD
 `sed` in seconds without the suites. It cannot move to Linux: no Linux build of
 BSD `sed` reproduces its regex dialect, because each links the host's regex
 library (glibc or musl), and both treat `\|`, `\t` and `\+` as GNU operators
-where macOS does not. To move a layer back onto macOS, delete its `exclude:`
-entry and update this paragraph.
+where macOS does not. To run another layer on macOS, add it to the
+`suite == 'macos'` list in the matrix and update this paragraph.
 
 `test.yml` installs Venom on the `e2e` jobs only — it is the one layer with a
 hard precondition on it — pinned to a tag and to the SHA-256 of each published

@@ -965,28 +965,33 @@ fi
 # layer reached the 20-minute limit on macOS. The runner guarantees n shards
 # cover the selection, but only if all n run: a shard dropped from the list, or
 # one left at an old n after the count changed, leaves a share of the suites
-# untested in CI with every job green. So the entries must be exactly 1/n..n/n.
+# untested in CI with every job green. So the entries must be exactly 1/n..n/n,
+# in each layer list on its own: Ubuntu's and macOS's both name the shards, and
+# pooled together one would hide a shard missing from the other.
 echo "Test: CI unit shards are exactly 1/n through n/n (RC-287)"
-rc287_entries=""
-[[ -f "$TEST_WORKFLOW" ]] &&
-	rc287_entries=$(tr -s ' ,[]' '\n' <"$TEST_WORKFLOW" |
-		sed -n 's/^"unit-\([^"]*\)"$/\1/p' | sort -u)
-rc287_line="${rc287_entries//$'\n'/ }"
-rc287_counts=$(sed -n 's|^[0-9]*/\([0-9]*\)$|\1|p' <<<"$rc287_entries" | sort -u)
-rc287_expected=""
-if [[ "$rc287_counts" =~ ^[1-9][0-9]*$ ]]; then
-	rc287_expected=$(for ((i = 1; i <= rc287_counts; i++)); do echo "$i/$rc287_counts"; done | sort -u)
-fi
-if [[ -z "$rc287_entries" ]]; then
-	echo "  FAIL: extracted no \"unit-i/n\" layers from test.yml — the file is missing or"
-	echo "        changed shape, and this guard is comparing nothing"
-	FAIL=$((FAIL + 1))
-elif [[ -n "$rc287_expected" && "$rc287_entries" == "$rc287_expected" ]]; then
-	echo "  PASS: unit runs as a complete set of shards ($rc287_line)"
-	PASS=$((PASS + 1))
-else
-	echo "  FAIL: CI's unit shards do not cover the layer: $rc287_line"
-	echo "        expected 1/n through n/n with one n; a missing shard is suites CI never runs"
+rc287_lists=0
+while IFS= read -r rc287_list; do
+	[[ -n "$rc287_list" ]] || continue
+	rc287_lists=$((rc287_lists + 1))
+	rc287_entries=$(tr -s ' ,[]' '\n' <<<"$rc287_list" | sed -n "s/^'*\"unit-\([^\"]*\)\"'*$/\1/p" | sort)
+	rc287_line="${rc287_entries//$'\n'/ }"
+	rc287_counts=$(sed -n 's|^[0-9]*/\([0-9]*\)$|\1|p' <<<"$rc287_entries" | sort -u)
+	rc287_expected=""
+	if [[ "$rc287_counts" =~ ^[1-9][0-9]*$ ]]; then
+		rc287_expected=$(for ((i = 1; i <= rc287_counts; i++)); do echo "$i/$rc287_counts"; done | sort)
+	fi
+	if [[ -n "$rc287_expected" && "$rc287_entries" == "$rc287_expected" ]]; then
+		echo "  PASS: layer list $rc287_lists runs unit as a complete set of shards ($rc287_line)"
+		PASS=$((PASS + 1))
+	else
+		echo "  FAIL: layer list $rc287_lists does not cover the unit layer: $rc287_line"
+		echo "        expected 1/n through n/n with one n; a missing shard is suites CI never runs"
+		FAIL=$((FAIL + 1))
+	fi
+done < <(grep '"unit-[0-9]' "$TEST_WORKFLOW" 2>/dev/null || true)
+if [[ "$rc287_lists" -ne 2 ]]; then
+	echo "  FAIL: found $rc287_lists layer lists naming unit shards in test.yml, expected 2"
+	echo "        (Ubuntu and macOS) — the file is missing or changed shape, one list per line"
 	FAIL=$((FAIL + 1))
 fi
 

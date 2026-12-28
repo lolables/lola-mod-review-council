@@ -1,0 +1,133 @@
+.lola-eval/tests/case-046-direction-no-purpose/prompt.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-3
+module/skills/review-council/phases/report.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 249-250
+.lola-eval/tests/case-046-direction-no-purpose/rubric.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-62
+module/skills/review-council/scripts/rc-apply-triage.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 64-65
+.lola-eval/tests/case-044-direction-non-goal/rubric.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-63
+.lola-eval/tests/case-044-direction-non-goal/starter/README.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-8
+module/tests/test-review-open-prs.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 315-321,404,406,2327-2468
+module/skills/review-council/scripts/jq/direction.jq
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-98
+module/skills/review-council/scripts/rc-check-direction.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-131
+.lola-eval/tests/case-046-direction-no-purpose/scaffold.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-19
+.lola-eval/tests/case-043-direction-good-change/starter/README.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-8
+.lola-eval/tests/case-046-direction-no-purpose/task.yaml
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-16
+.lola-eval/tests/case-043-direction-good-change/rubric.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-62
+.lola-eval/tests/case-044-direction-non-goal/prompt.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-3
+.lola-eval/tests/case-045-direction-plugin/prompt.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-3
+module/skills/review-council/scripts/jq/direction-render.jq
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-104
+.lola-eval/tests/case-044-direction-non-goal/starter/notify.py
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-20
+.lola-eval/tests/case-045-direction-plugin/starter/docs/notifiers.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-4
+AGENTS.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 55-58,97-100
+module/skills/review-council/scripts/rc-prepare-direction.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-122
+module/tests/test-rc-doc-guards.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 4145-4158
+module/skills/review-council/SKILL.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 158,293-294,314-317,421-422,741-760,799-801,825-836,1253-1261,1382,1475-1484
+.lola-eval/tests/case-043-direction-good-change/task.yaml
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-16
+.lola-eval/tests/case-045-direction-plugin/scaffold.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-19
+.lola-eval/tests/case-043-direction-good-change/starter/docs/notifiers.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-4
+.lola-eval/tests/case-043-direction-good-change/prompt.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-3
+.lola-eval/tests/case-043-direction-good-change/scaffold.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-25
+module/skills/review-council/scripts/rc-render-report.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 548-554
+.lola-eval/tests/case-043-direction-good-change/starter/notify.py
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-20
+module/skills/review-council-debug/SKILL.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 493
+docs/batch-reviewing-prs.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 441-479
+module/tests/test-rc-prepare-direction.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-207
+.lola-eval/tests/case-044-direction-non-goal/task.yaml
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-18
+.lola-eval/tests/case-044-direction-non-goal/scaffold.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-21
+.lola-eval/tests/case-045-direction-plugin/starter/notify.py
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-20
+.lola-eval/tests/case-044-direction-non-goal/starter/docs/notifiers.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-4
+module/tests/test-scripts-lib.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 245-272
+module/skills/review-council/references/pipeline-states.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 27-28
+scripts/review-open-prs.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 181-187,427,485-494,889-910,992-1042,1058,1151-1153,1159-1163,1200-1201,1205-1206
+module/skills/review-council/scripts/lib/prepare-changes.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 381-386
+module/skills/review-council/scripts/lib/prepare-emit.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 70-106,140-143,237
+module/skills/review-council/scripts/lib/prepare-args.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 45,131-144,186
+README.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 71-73,248,347-385,648,652-653
+module/skills/review-council/scripts/rc-assemble-prompts.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 420,428
+.taskfiles/scripts/mutate-check.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1301
+module/skills/review-council/phases/delegate.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 42-43,468-469,476-477
+module/skills/review-council/scripts/rc-render-direction.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-33
+module/tests/test-rc-direction.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-707
+scripts/lib/common.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 136-138,141-145,155-170,179,181,184-201
+.lola-eval/tests/case-045-direction-plugin/starter/README.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-8
+.lola-eval/tests/case-045-direction-plugin/task.yaml
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-17
+.lola-eval/tests/case-046-direction-no-purpose/starter/README.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-3
+.lola-eval/tests/case-045-direction-plugin/rubric.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-62
+.lola-eval/tests/case-046-direction-no-purpose/starter/notify.py
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-11
+docs/dev/pipeline.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 9,11-12,25,79-80,105-108,129,134,211-226,447-450
+module/skills/review-council/scripts/lib/direction.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-148
+module/agents/review-council-direction.md
+  s_ae70896a6f4dd5::t_db57cc0a435004 1-111
+module/skills/review-council/scripts/rc-lib.sh
+  s_ae70896a6f4dd5::t_db57cc0a435004 788-817
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "53933be87c55b82ea137de16a0b1729993611352",
+  "prompts": {},
+  "sessions": {
+    "s_ae70896a6f4dd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "05e26359-f403-47d2-861d-1e767dfeceee",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

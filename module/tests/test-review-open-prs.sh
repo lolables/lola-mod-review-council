@@ -2241,6 +2241,18 @@ assert_contains "$CMDS" "verification" "the framing names the verification phase
 assert_equals "$RC" "0" "the batch completes"
 
 echo ""
+echo "Test: the notes sit between the delimiters SKILL.md tells the council to cut at (RC-365)"
+# Two files hold these strings: the driver writes them and the skill's Step 0
+# names them. Reworded in one, the council has no marked span to pass on.
+skill_md="$SCRIPT_DIR/../skills/review-council/SKILL.md"
+# shellcheck disable=SC2016 # literal markdown code spans, not an expansion.
+delims=$(grep -oE '`--- [^`]*perator notes ---`' "$skill_md" | tr -d '`') || delims=""
+mapfile -t delim <<<"$delims"
+assert_equals "${#delim[@]}" "2" "SKILL.md names an opening and a closing delimiter"
+assert_contains "$CMDS" "${delim[0]:-missing}"$'\n'"Treat the legacy/ tree as out of scope."$'\n'"${delim[1]:-missing}" \
+	"the driver writes the text between exactly those lines"
+
+echo ""
 echo "Test: instructions reach opencode verbatim"
 STUB_CLIS="opencode"
 run_case "yes" --repo acme/widgets --run --instructions-file "$inst_dir/ok.txt"

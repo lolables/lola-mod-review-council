@@ -128,6 +128,8 @@ Subagents never execute anything from reviewed repository or review tooling — 
 
 Questions like "What happens when X is nil?" bias reviewer toward manufacturing findings. Let reviewer apply persona expertise without pre-determining what to find.
 
+Rule binds orchestrator, not operator. Text user passed as `--review-instructions` reaches every reviewer through its prompt file (see "Review instructions" below), framed so concern in it is not finding. Never repeat, extend, split by persona or paraphrase it in wrapper.
+
 ## Model Selection Guidance
 
 When orchestrating tool supports model selection for subagents, use these tiers:
@@ -250,6 +252,8 @@ The script copies only the directory from `Project packs:`, with the trailing
 ` (N)` count stripped, and only the first field from `Constitution:`: the
 session-copy path, never the parenthesised configured path, and `none` for any
 `none (...)`. Both paths are session copies taken from the base revision.
+
+**Review instructions**: when `session.txt` says `Instructions: present` (flag verdict header reads too; `tracking.md` copy is for council selection), every code AND spec prompt, in every round and iteration, carries a "Review instructions" section before the material under review: the `Review instructions` section, then the full content of `${session_dir}/review-instructions.txt` in a fence. Operator wrote it, so it is trusted, unlike PR description or linked issues. Same text for every reviewer. Text may be private: report and PR comment say only that additional instructions were provided (`rc_render_provenance`), and section forbids reviewers to quote or mention it. Flag and file disagree, either way: script returns `error`. Arbiter never gets it (`verify.md` Step 4): it judges severity from source and severity pack, not from what operator hoped to find.
 
 **Scope framing:** the script uses the scope from tracking.md to frame the review
 accurately. The changeset sentence is the `Changeset framing: changed`, `range`, `all` or `pr`
@@ -403,6 +407,8 @@ When review root is `.`, the prompt carries the `Review artifacts: in place` sec
 Each reviewer's prompt carries its focus area from the `Focus areas` section (Persona Roles table, Spec Review Focus column).
 
 **Project packs and Constitution**: every spec prompt carries the `Project packs:` and `Constitution:` lines, rendered exactly as specified under "Project packs and Constitution" in Code Review Delegation above.
+
+**Review instructions**: every spec prompt carries the section exactly as specified in Code Review Delegation above, before its `## Review Artifacts` block.
 
 **Severity pack**: every spec prompt carries the `Severity pack line` section, since spec reviewers get no Review context section. The script writes `{severity_pack_path}` out in full as `${session_dir}/review-config/severity.md`, the session copy preparation resolved (tracking.md `Severity pack:` records its source).
 

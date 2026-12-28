@@ -94,6 +94,12 @@ fi
 	# written above the PR line for the same first-match reason.
 	echo "Base SHA:     ${base_sha}"
 	echo "Packs:        ${project_pack_names:-none}"
+	# Whether the operator gave review instructions, never what they said.
+	if [[ -n "$review_instructions" ]]; then
+		echo "Instructions: present"
+	else
+		echo "Instructions: none"
+	fi
 	if [[ -n "$pr_number" ]]; then
 		echo "PR:           #${pr_number} \"${pr_title}\" (${pr_url})"
 	else
@@ -117,6 +123,12 @@ fi
 	echo "Review root:  ${review_root}"
 	echo "Post intent:  ${post_comment} (auto-send: ${post_auto_send})"
 } >"${session_dir}/session.txt"
+
+# The operator's review guidance, whole, for rc-assemble-prompts.sh. Without this
+# file the text stops at the JSON below and no reviewer ever sees it.
+if [[ -n "$review_instructions" ]]; then
+	printf '%s\n' "$review_instructions" >"${session_dir}/review-instructions.txt"
+fi
 
 # ============================================================================
 # SECTION 15: Initialize Tracking File
@@ -211,9 +223,10 @@ fi
 	#
 	# The instructions are recorded as a BOOLEAN, never as their text. Any focus
 	# the user supplied widens the council back to full coverage, so `present` is
-	# the whole signal — and the text may span lines, which rc_parse_kv (one
+	# the whole signal here — and the text may span lines, which rc_parse_kv (one
 	# line, first match) cannot read back without truncating it into a different
-	# instruction than the one that was given.
+	# instruction than the one that was given. The text is in
+	# review-instructions.txt, which rc-assemble-prompts.sh renders.
 	if [[ -n "$review_instructions" ]]; then
 		echo "- Review instructions: present"
 	else

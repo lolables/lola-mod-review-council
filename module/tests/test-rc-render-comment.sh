@@ -2716,6 +2716,27 @@ assert_equals "$rules_then_version" "**Council version:** ${want_version}<br>" \
 assert_same_provenance "$sess" "the version line matches across both renderers"
 rm -rf "$sess"
 
+echo "Test: the verdict says instructions were given, never what they said (RC-362)"
+sess=$(mktemp -d)
+make_facts_session "$sess"
+write_verification_log "$sess"
+set_session_kv "$sess" "Instructions" "none"
+bash "$SCRIPT" "$sess" >/dev/null 2>&1
+if grep -qF '**Instructions:**' "$sess/comment-body.md"; then got=yes; else got=no; fi
+assert_equals "$got" "no" "a review without instructions has no Instructions line"
+set_session_kv "$sess" "Instructions" "present"
+printf 'RC362-PRIVATE do not publish\n' >"$sess/review-instructions.txt"
+bash "$SCRIPT" "$sess" >/dev/null 2>&1
+assert_body_line "$sess" '**Instructions:**' \
+	'**Instructions:** additional instructions were provided<br>' "the comment discloses that instructions were given"
+report=$(bash "$REPORT_SCRIPT" "$sess" 2>/dev/null) || true
+for pair in "comment:$(<"$sess/comment-body.md")" "report:$report"; do
+	if grep -qF 'RC362-PRIVATE' <<<"${pair#*:}"; then got=yes; else got=no; fi
+	assert_equals "$got" "no" "the ${pair%%:*} does not hold the text"
+done
+assert_same_provenance "$sess" "the Instructions line matches across both renderers"
+rm -rf "$sess"
+
 echo "Test: the marker carries the snapshot preparation read (#135)"
 sess=$(mktemp -d)
 make_review_session "$sess"

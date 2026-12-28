@@ -2346,6 +2346,37 @@ check_mutation "RC-359 existing reviews reach the reviewers again" \
 	's/^for pair in "Linked Issues:linked-issues\.txt" /for pair in "Linked Issues:linked-issues.txt" "Linked Issues:prior-reviews.txt" /' \
 	test-rc-assemble-prompts.sh
 
+# Operator guidance was accepted, recorded as present and shown to no reviewer.
+check_mutation "RC-360 review instructions stop at preparation" \
+	rc-assemble-prompts.sh \
+	's/^\([[:space:]]*\)printf .%s. "\$instructions_text"$/\1:/' \
+	test-rc-assemble-prompts.sh
+
+check_mutation "RC-360 review instructions sit below the material under review" \
+	rc-assemble-prompts.sh \
+	's/^\([[:space:]]*\)printf .%s. "\$instructions_text"$/\1:/; s/^\([[:space:]]*\)echo "## Bundle"$/\1printf %s "$instructions_text"; echo "## Bundle"/' \
+	test-rc-assemble-prompts.sh
+
+check_mutation "RC-361 instructions missing from the session are dropped" \
+	rc-assemble-prompts.sh \
+	's/if \[\[ ! -s "\$session_dir\/review-instructions\.txt" \]\]; then/if false; then/' \
+	test-rc-assemble-prompts.sh
+
+check_mutation "RC-361 instructions the session does not record are dropped" \
+	rc-assemble-prompts.sh \
+	's/if \[\[ "\$instructions_flag" != "present" && -s .*\]\]; then/if false; then/' \
+	test-rc-assemble-prompts.sh
+
+check_mutation "RC-362 the verdict says instructions were given when none were" \
+	lib/render-provenance.sh \
+	's/\[\[ "\$flag" == "present" \]\] || return 0/[[ -n "$flag" ]] || return 0/' \
+	test-rc-render-comment.sh
+
+check_mutation "RC-362 the verdict does not say instructions were given" \
+	lib/render-provenance.sh \
+	's/^\([[:space:]]*\)line=\$(_rc_prov_instructions "\$session_dir")$/\1line=""/' \
+	test-rc-render-comment.sh
+
 # --- RC-343..352: large pull requests, and failures that read as "no changes" --
 # An adapter that hid a refused diff made a 353-file pull request "empty".
 check_mutation "RC-343 a refused diff is not an empty one" \

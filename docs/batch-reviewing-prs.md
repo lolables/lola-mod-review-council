@@ -426,6 +426,10 @@ so it narrows or steers the review as if you had typed it.
 - **Bad files stop the run.** A missing, unreadable, empty (or whitespace-only)
   file, or one over 4096 bytes, exits 1 before any PR is looked up. It is also
   an error in a dry run. Nothing is truncated; trim the file instead.
+- **The verdict says notes were given, not what they said.** The PR comment
+  carries "additional instructions were provided". Reviewers are told never to
+  quote or mention the text, but that too is an instruction to a model, so keep
+  secrets out of the file.
 - **The notes are advisory.** The prompt tells the council they cannot change
   the auto-send directive or skip or shorten verification. That is an
   instruction to the model, not an enforced limit, so write notes you would be

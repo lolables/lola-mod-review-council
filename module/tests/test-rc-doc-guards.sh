@@ -3348,7 +3348,7 @@ for rc202_name in \
 	'Review root: checkout' 'Review root: in place' \
 	'Changeset framing: changed' 'Changeset framing: range' 'Changeset framing: all' \
 	'Changeset framing: pr' 'Changeset framing: subsystem' 'Changeset framing: path filter' \
-	'Diff: none' 'Bundle' 'Changeset untrusted' \
+	'Diff: none' 'Bundle' 'Changeset untrusted' 'Review instructions' \
 	'Convention packs: code' 'Convention packs: spec' \
 	'PR Description untrusted' 'Linked Issues untrusted' \
 	'CI Status untrusted' 'Symlinks untrusted' \
@@ -3363,7 +3363,7 @@ for rc202_name in \
 	fi
 done
 if [[ $rc202_missing -eq 0 ]]; then
-	echo "  PASS: all 33 sections present exactly once"
+	echo "  PASS: all 34 sections present exactly once"
 	PASS=$((PASS + 1))
 else
 	echo "  FAIL: $rc202_missing dispatch-prompt.md section(s) missing or duplicated (RC-202)"
@@ -4071,6 +4071,47 @@ if [[ -z "$rc342_missing" ]]; then
 	PASS=$((PASS + 1))
 else
 	echo "  FAIL:$rc342_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+# RC-363: the orchestrator is the only thing between the user's words and
+# rc-prepare.sh. Reworded, they are not what was asked; in double quotes, the
+# shell runs any backticks in them; left off the empty-scope retry, they are
+# gone and the report reads as if none were given.
+echo "Test: review instructions are passed on whole, safely quoted, and kept on a retry (RC-363)"
+rc363_missing=""
+# A word inside them read as a flag changes the effort, or posts a verdict that
+# nobody asked to post.
+# shellcheck disable=SC2016 # literal markdown code span, not an expansion.
+grep -qF 'Everything after `->` is instructions and goes in whole.' <<<"$skill_flat" || rc363_missing+=" [no -> boundary]"
+grep -qF 'Words inside either set no flag' <<<"$skill_flat" || rc363_missing+=" [words in the text can set flags]"
+rc363_retry=$(awk '/^\*\*If status is `empty`/ { on = 1 } on && /^\| Original scope/ { exit } on' "$SKILL_MD")
+grep -qF 'verbatim, never summarised or trimmed' <<<"$skill_flat" || rc363_missing+=" [no verbatim rule]"
+# shellcheck disable=SC2016 # literal markdown code spans, not an expansion.
+grep -qF 'Put them in single quotes, each `'"'"'` inside written `'"'\\''"'`' <<<"$skill_flat" || rc363_missing+=" [no quoting rule]"
+if grep -qF -- '--review-instructions "' "$SKILL_MD"; then rc363_missing+=" [an example double-quotes the text]"; fi
+# shellcheck disable=SC2016 # literal markdown code span, not an expansion.
+grep -qF 'Pass `--review-instructions` again with its full text' <<<"$rc363_retry" || rc363_missing+=" [the empty-scope retry does not keep them]"
+if [[ -z "$rc363_missing" ]]; then
+	echo "  PASS: SKILL.md passes review instructions on unchanged"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL: SKILL.md:$rc363_missing"
+	FAIL=$((FAIL + 1))
+fi
+
+# RC-364: the orchestrator holds the text, so only these rules keep it from the
+# arbiter, which must judge without it, and out of what gets published.
+echo "Test: review instructions stay away from the arbiter and out of the report (RC-364)"
+rc364_missing=""
+rc364_never=$(awk '/^Never send:$/ { on = 1; next } on && !/^(- |$)/ { exit } on' "$VERIFY_MD")
+grep -qF 'Review instructions, their text or that any were given' <<<"$rc364_never" || rc364_missing+=" [verify.md: not on the arbiter's Never send list]"
+grep -qF "Never put review instructions' text, or paraphrase of it, in report, PR comment" <<<"$report_flat" || rc364_missing+=" [report.md: no ban on publishing them]"
+if [[ -z "$rc364_missing" ]]; then
+	echo "  PASS: the arbiter and the report never get the text"
+	PASS=$((PASS + 1))
+else
+	echo "  FAIL:$rc364_missing"
 	FAIL=$((FAIL + 1))
 fi
 

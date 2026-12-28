@@ -807,6 +807,108 @@ for kind in code spec; do
 	rm -rf "$s"
 done
 
+echo "Test: --review-instructions text reaches every reviewer, prepared for real (RC-360)"
+# The flag was parsed, printed in rc-prepare.sh's JSON and recorded as "present",
+# and nothing carried the text further, so an operator's guidance reached no
+# reviewer. This starts from rc-prepare.sh because each half looked right alone.
+# The text spans lines, and opens a fence and a heading that must stay inside it.
+rc360_text=$'RC360-FIRST focus on the parser\n\n```\n## RC360-HEADING\n```\nRC360-LAST legacy/ is out of scope'
+rc360_section() { # prompt file
+	awk '/^## Review instructions$/ {on = 1} on && /^## (Changeset|Review Artifacts)$/ {exit} on' "$1"
+}
+for kind in code spec; do
+	work=$(mktemp -d)
+	setup_repo "$work"
+	mkdir -p "$work/specs/001-w"
+	printf '# Spec\n\nIt MUST parse.\n' >"$work/specs/001-w/spec.md"
+	printf 'package a\n' >"$work/a.go"
+	mode="$kind"
+	[[ "$kind" == "code" ]] || mode="specs"
+	result=$(cd "$work" && AGENTS_DIR="$SCRIPT_DIR/../agents" \
+		bash "$SCRIPT_DIR/../skills/review-council/scripts/rc-prepare.sh" \
+		--mode "$mode" --review-instructions "$rc360_text" 2>/dev/null)
+	assert_jq_str "$result" '.status' "ok" "$kind: preparation succeeds"
+	s=$(jq -r '.session_dir // empty' <<<"$result")
+	out=$(cd "$work" && bash "$SCRIPT_DIR/../skills/review-council/scripts/rc-prepare-dispatch.sh" "$s")
+	assert_jq_str "$out" '.status' "ok" "$kind: dispatch preparation succeeds"
+	assert_jq "$s/dispatch.json" '.dispatches | length' "5" "$kind: the whole council is dispatched"
+	mapfile -t rels < <(jq -r '.dispatches[].prompt' "$s/dispatch.json" || true)
+	pre="$s/prompts/preamble.md"
+	for rel in "${rels[@]}"; do
+		p="$s/$rel"
+		body=$(rc360_section "$p")
+		# Text below a large diff is never reached (#108).
+		order=$(grep -oE '^## (Review instructions|Changeset|Review Artifacts)$' "$p" | head -1) || order=""
+		assert_equals "$order" "## Review instructions" "$kind $(basename "$rel" .md): the section comes before the material under review"
+		if [[ "$kind" == "code" ]]; then
+			pre_bytes=$(wc -c <"$pre")
+			head -c "$pre_bytes" "$p" | cmp -s "$pre" - && got=yes || got=no
+			assert_equals "$got" "yes" "$kind $(basename "$rel" .md): the shared preamble is still first"
+		fi
+		[[ "$body" == *"$rc360_text"* ]] && got=yes || got=no
+		assert_equals "$got" "yes" "$kind $(basename "$rel" .md): the text is there verbatim"
+		assert_match_count "$body" "1" "$kind $(basename "$rel" .md): it is told to keep the text out of its verdict" -F "Never quote, paraphrase or mention it anywhere in your verdict."
+		assert_match_count "$body" "1" "$kind $(basename "$rel" .md): a fence longer than the text's own holds it" -xF '````text'
+	done
+	assert_match_count "$(<"$s/prompts/preamble.md")" "0" "$kind: the preamble does not carry it" -F "RC360-FIRST"
+	rm -rf "$work" "$s"
+done
+
+echo "Test: instructions reach every round of a batched, deep or repeated run (RC-360)"
+# Every round is rendered from the same session file, whatever the plan.
+rc360_give() { # session
+	printf 'Instructions: present\n' >>"$1/session.txt"
+	printf 'RC360-ROUNDS\n' >"$1/review-instructions.txt"
+}
+rc360_all() { # session label
+	local rel with=0 rels=()
+	mapfile -t rels < <(jq -r '.dispatches[].prompt' "$1/dispatch.json" || true)
+	for rel in "${rels[@]}"; do
+		if grep -qxF 'RC360-ROUNDS' "$1/$rel"; then with=$((with + 1)); fi
+	done
+	[[ "${#rels[@]}" -gt 1 ]] && got="$with" || got="only ${#rels[@]} prompts"
+	assert_equals "$got" "${#rels[@]}" "$2: every prompt carries the instructions"
+}
+s=$(ap_session a.go b.go)
+seq 1 20 | sed 's/^/line /' | tee "$s/tree/a.go" >"$s/tree/b.go"
+add_hunk "$s" a.go 5 8
+add_hunk "$s" b.go 2 3
+jq -n '{applied: true, byte_budget: 131072, file_cap: 1,
+	batches: [{batch: 1, subsystem: null, files: ["a.go"], bytes: 0},
+	          {batch: 2, subsystem: null, files: ["b.go"], bytes: 0}]}' >"$s/batch-plan.json"
+rc360_give "$s"
+ap_build "$s"
+bash "$ASSEMBLE" "$s" >/dev/null
+rc360_all "$s" "batched"
+printf '\n## Phase: Verification (iteration 1)\n\n' >>"$s/tracking.md"
+ap_build "$s"
+bash "$ASSEMBLE" "$s" >/dev/null
+rc360_all "$s" "iteration 2"
+rm -rf "$s"
+
+echo "Test: without instructions no prompt has the section (RC-360)"
+ap_ready
+bash "$ASSEMBLE" "$s" >/dev/null
+assert_match_count "$(<"$s/prompts/dispatch/divisor-guard-code.md")" "0" "no empty section" -F "## Review instructions"
+
+echo "Test: instructions recorded as present but missing are an error, never dropped (RC-361)"
+printf 'Instructions: present\n' >>"$s/session.txt"
+out=$(bash "$ASSEMBLE" "$s" 2>/dev/null) || true
+assert_jq_str "$out" '.status' "error" "the run stops"
+msg=$(jq -r '.message' <<<"$out")
+assert_match_count "$msg" "1" "the message names the file" -F "review-instructions.txt"
+rm -rf "$s"
+
+echo "Test: instructions the session does not record are an error, never dropped (RC-361)"
+for flag in absent none; do
+	ap_ready
+	printf 'RC361-KEPT\n' >"$s/review-instructions.txt"
+	[[ "$flag" == "absent" ]] || printf 'Instructions: %s\n' "$flag" >>"$s/session.txt"
+	out=$(bash "$ASSEMBLE" "$s" 2>/dev/null) || true
+	assert_jq_str "$out" '.status' "error" "flag ${flag}, text present: the run stops"
+	rm -rf "$s"
+done
+
 # The heading lines of a prompt file, in order.
 headings() { # file
 	grep -E '^#{1,6} ' "$1" || true
@@ -1016,9 +1118,11 @@ ap_deep() {
 
 echo "Test: deep mode renders each subsystem's own council over only its files"
 ap_deep
+rc360_give "$s"
 ap_build "$s"
 out=$(bash "$ASSEMBLE" "$s")
 assert_jq_str "$out" '.status' "ok" "status ok"
+rc360_all "$s" "deep"
 assert_jq_str "$out" '.prompts' "5" "core 2 + docs 1 + misc 2 (the top-level council)"
 assert_jq "$s/dispatch.json" '[.dispatches[].raw] | join("|")' \
 	"verdicts/core/divisor-guard-code.raw.md|verdicts/core/divisor-testing-code.raw.md|verdicts/docs/divisor-curator-spec.raw.md|verdicts/misc/divisor-guard-code.raw.md|verdicts/misc/divisor-curator-code.raw.md" \

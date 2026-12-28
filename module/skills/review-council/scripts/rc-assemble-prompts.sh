@@ -211,6 +211,7 @@ for name in \
 	'Review root: checkout' 'Review root: in place' \
 	'Changeset framing: changed' 'Changeset framing: range' 'Changeset framing: all' \
 	'Changeset framing: pr' 'Changeset framing: subsystem' 'Changeset framing: path filter' \
+	'Review instructions' \
 	'Diff: none' 'Bundle' 'Changeset untrusted' 'Other files in this changeset' 'Convention packs: code' 'Convention packs: spec' \
 	'PR Description untrusted' 'Linked Issues untrusted' \
 	'CI Status untrusted' 'Symlinks untrusted' 'Prior run context' \
@@ -399,6 +400,28 @@ fi
 # ============================================================================
 # Optional context, the same for every prompt
 # ============================================================================
+
+# The operator's guidance (--review-instructions), the one quoted block that is
+# trusted: it comes from whoever asked for the review, not from the change. It is
+# fenced only so that its headings stay its own. It goes after the preamble, which
+# must not vary with it, and before the diff, since text after a large diff is not
+# reached (#108). The flag is read from session.txt, as the verdict header reads
+# it, so what the verdict discloses is what the reviewers got. Flag and file must
+# agree: dropping what the operator asked for would look like a review that
+# followed it.
+instructions_text=""
+instructions_flag=$(rc_parse_kv "$session_dir/session.txt" "Instructions")
+if [[ "$instructions_flag" != "present" && -s "$session_dir/review-instructions.txt" ]]; then
+	json_output "error" "review-instructions.txt holds review instructions, but session.txt does not record that any were given, so the verdict would not say so. Re-run preparation with the same --review-instructions."
+	exit 1
+fi
+if [[ "$instructions_flag" == "present" ]]; then
+	if [[ ! -s "$session_dir/review-instructions.txt" ]]; then
+		json_output "error" "session.txt says review instructions were given, but review-instructions.txt is missing or empty, so no reviewer would see them. Re-run preparation with the same --review-instructions."
+		exit 1
+	fi
+	instructions_text="## Review instructions"$'\n\n'"${sec["Review instructions"]}"$'\n\n'"$(fenced text "$(<"$session_dir/review-instructions.txt")")"$'\n\n'
+fi
 
 # The PR body: the lines between the first `--- BODY ---` and the next
 # `--- END BODY ---`, read the way prepare-context.sh reads it.
@@ -705,6 +728,7 @@ while IFS= read -r round; do
 				echo "Project packs: $packs_dir"
 				echo "Constitution: $constitution"
 				echo ""
+				printf '%s' "$instructions_text"
 				echo "## Changeset"
 				echo ""
 				if [[ -n "$code_framing" ]]; then
@@ -767,6 +791,7 @@ while IFS= read -r round; do
 				fill "${sec["Severity pack line"]}" "severity_pack_path=$severity_pack"
 				echo ""
 				echo ""
+				printf '%s' "$instructions_text"
 				echo "## Review Artifacts"
 				echo ""
 				printf '%s\n\n' "$spec_framing"

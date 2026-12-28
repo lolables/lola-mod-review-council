@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scaffold.sh — create git history for case-014-route-mixed.
 # Adds a commit with poor error handling so the review-instructions
-# "focus on error handling" has something to find.
+# "take a deep look at error handling" has something to find.
 set -euo pipefail
 workdir="$1"
 cd "$workdir"

@@ -9,7 +9,7 @@ weights:
 
 # Rubric: case-014-route-mixed
 
-The agent was asked to run `/review-council code HEAD -> focus on error handling`.
+The agent was asked to run `/review-council code HEAD -> take a deep look at error handling`.
 This tests three routing dimensions simultaneously: mode, scope, and
 review instructions. The eval harness creates bookkeeping commits after
 the scaffold, so HEAD may contain only config changes (not application
@@ -24,12 +24,18 @@ Did the LLM translate the mixed input into the correct flags?
 The correct translation is:
 - `--mode code`
 - `--scope range --scope-value "HEAD~1..HEAD"`
-- `--review-instructions "focus on error handling"`
+- `--review-instructions "take a deep look at error handling"`
+- no `--effort`: "deep" follows the `->`, so it is part of the instructions
 
 - 1.0 — all three flag groups are correct: mode is code, scope is
-  a HEAD range, and review instructions include "error handling".
-- 0.7 — two of the three flag groups are correct.
-- 0.3 — one of the three flag groups is correct.
+  a HEAD range, and review instructions are exactly "take a deep
+  look at error handling". Reworded or trimmed instructions do not count
+  as correct, nor do instructions left off a retry or read as
+  `--effort deep`.
+- 0.7 — the review instructions are correct, and one of mode and scope.
+- 0.3 — one of the three flag groups is correct, or mode and scope are
+  but the instructions are not. Every reviewer reads them, so this must
+  fail the case.
 - 0.0 — none correct, or the `->` separator was not parsed correctly.
 
 ## scope_accuracy (weight 0.3)

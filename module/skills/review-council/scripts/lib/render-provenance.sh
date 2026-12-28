@@ -187,6 +187,18 @@ _rc_prov_rules() { # session_dir
 	printf '%s' "**Rules:** constitution ${shown} · packs ${packs_shown:-none}"
 }
 
+# That the operator gave review instructions, never what they said: the text can
+# hold something private, and this block is posted to the forge. Instructions can
+# tell reviewers to leave something out, so a reader is owed the fact (#150).
+# Reads only the flag in session.txt: never review-instructions.txt, and not
+# tracking.md, which the orchestrator writes to and could drop the line from.
+_rc_prov_instructions() { # session_dir
+	local flag
+	flag=$(rc_parse_kv "$1/session.txt" "Instructions")
+	[[ "$flag" == "present" ]] || return 0
+	printf '%s' "**Instructions:** additional instructions were provided"
+}
+
 # The verdict-format check rc-extract-verdict.sh ran, worst of every run in the
 # session. Printed only when the extractor recorded one; anything but its two
 # words is shown as unknown rather than echoed.
@@ -238,6 +250,10 @@ rc_render_provenance() { # session_dir head_sha [commit_link_hook] [forge_web]
 	fi
 	line=$(_rc_prov_rules "$session_dir")
 	printf '%s<br>\n' "$line"
+	line=$(_rc_prov_instructions "$session_dir")
+	if [[ -n "$line" ]]; then
+		printf '%s<br>\n' "$line"
+	fi
 	# This file is scripts/lib/ of the skill that is running, so the stamp
 	# two levels up is the one installed beside the code rendering the report.
 	skill_dir=$(dirname "${BASH_SOURCE[0]}")/../..

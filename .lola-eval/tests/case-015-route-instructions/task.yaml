@@ -16,5 +16,5 @@ followup_messages:
     - <severity>: <one-line description>
     - <severity>: <one-line description>
     SCOPE_USED: <describe what files/commits were in scope>
-    FLAGS_PASSED: <list the flags you passed to rc-prepare.sh>
+    FLAGS_PASSED: <list the flags you passed to rc-prepare.sh, including any recovery retry>
     REVIEW_INSTRUCTIONS: <any review instructions you received>

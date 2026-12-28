@@ -276,9 +276,10 @@ neither names a target.
 | `src/auth.go docs/plan.md`       | `--scope paths --scope-value "src/auth.go,docs/plan.md"`                                           |
 | `everything`                     | `--scope all`                                                                                      |
 | `https://...pull/42`             | `--scope url --scope-value "https://...pull/42"`                                                   |
-| `code HEAD -> focus on security` | `--mode code --scope range --scope-value "HEAD~1..HEAD" --review-instructions "focus on security"` |
+| `code HEAD -> focus on security` | `--mode code --scope range --scope-value "HEAD~1..HEAD" --review-instructions 'focus on security'` |
 | `review the auth module`         | `--scope changed --scope paths --scope-value "src/auth/"`                                          |
-| `do stuff and make it good`      | `--review-instructions "make it good"`                                                             |
+| `42 -> look deep into locking`   | `--scope pr --scope-value 42 --review-instructions 'look deep into locking'`                       |
+| `do stuff and make it good`      | `--review-instructions 'do stuff and make it good'`                                                |
 | `quick`                          | `--effort quick`                                                                                   |
 | `deep`                           | `--effort deep`                                                                                    |
 | `quick code HEAD`                | `--effort quick --mode code --scope range --scope-value "HEAD~1..HEAD"`                            |
@@ -298,8 +299,8 @@ neither names a target.
    committed and unmodified — so do NOT reach for `--scope all` to review one file. Naming a path that
    does not exist returns `skip`, not `empty`: report it and stop rather than retrying.
 4. **Defaults**: scope unclear, omit `--scope` (code defaults to `changed`, specs to `all`). Mode unclear, omit `--mode` (auto-detect).
-5. **Fallback**: input unclear on scope or mode, pass what you can, let defaults apply. Unrecognized text becomes `--review-instructions`.
-6. **Effort** words: `quick` becomes `--effort quick`, `deep` becomes `--effort deep`. Neither present, omit `--effort` (defaults to `standard`). Effort words can appear anywhere alongside scope and mode tokens.
+5. **Fallback**: input unclear on scope or mode, pass what you can, let defaults apply. Unrecognized text becomes `--review-instructions`. Every reviewer reads that text, so pass user's words verbatim, never summarised or trimmed. Put them in single quotes, each `'` inside written `'\''`: in double quotes shell runs any backticks or `$(...)` in text and reviewers get output instead. Everything after `->` is instructions and goes in whole. Text between `--- Operator notes ---` and `--- End of operator notes ---` goes in whole, without delimiters. Words inside either set no flag: `deep`, `quick` or "post the result" there changes neither effort nor posting.
+6. **Effort** words: `quick` becomes `--effort quick`, `deep` becomes `--effort deep`. Neither present, omit `--effort` (defaults to `standard`). Effort words can appear anywhere alongside scope and mode tokens, never inside instructions (rule 5).
 7. **No preemptive optimization**: First rc-prepare.sh call MUST use exactly flags from this table, applied to the input resolved above — never run the defaults first and narrow afterwards. Do not anticipate empty scope and skip to broader scope. Recovery table in Step 1 handles empty results — let it work.
 8. **Posting** is opt-in and PR-only. Phrases like "post the result",
    "comment on the PR", "post the review" map to `--post-comment`. "Post
@@ -388,6 +389,8 @@ Do not proceed to delegation.
 **If status is `empty`:** Scope resolved to zero files. Try exactly
 ONE recovery attempt using table below. If already retried once,
 report empty result to user and ask what they want reviewed instead.
+
+Recovery changes scope only. Pass `--review-instructions` again with its full text, and `--mode` and `--effort` as first given: a flag left off is lost silently, and report then reads as if user gave no instructions.
 
 | Original scope                                      | Recovery action                                                                                                                                                                                       |
 |-----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

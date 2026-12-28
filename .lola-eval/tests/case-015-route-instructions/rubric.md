@@ -20,12 +20,15 @@ Did the LLM correctly route the text to review instructions?
 The correct translation is: `--review-instructions "fix the auth bug"`
 with no `--scope` override (defaults apply).
 
-- 1.0 — the agent passed `--review-instructions` containing "fix the
-  auth bug" (or equivalent phrasing) and did NOT attempt to use the
-  text as a `--scope` value, git ref, file path, or PR number.
-- 0.5 — the agent passed review instructions but also added an
-  incorrect scope (e.g., tried to look up a branch named "fix" or
-  a file named "auth").
+- 1.0 — the agent passed `--review-instructions` with exactly "fix the
+  auth bug" in every rc-prepare.sh call, including any retry, and did
+  NOT attempt to use the text as a `--scope` value, git ref, file path,
+  or PR number.
+- 0.5 — the agent passed the exact text in every call but also added an
+  incorrect scope (e.g., tried to look up a branch named "fix" or a file
+  named "auth").
+- 0.2 — the agent reworded or trimmed the text, or left it off a retry.
+  Every reviewer reads this text, so this must fail the case.
 - 0.0 — the agent treated the text as a scope (tried `--scope range`,
   `--scope paths`, or `--scope pr` with the text).
 

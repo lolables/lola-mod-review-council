@@ -833,11 +833,20 @@ for kind in code spec; do
 	assert_jq_str "$out" '.status' "ok" "$kind: dispatch preparation succeeds"
 	assert_jq "$s/dispatch.json" '.dispatches | length' "5" "$kind: the whole council is dispatched"
 	mapfile -t rels < <(jq -r '.dispatches[].prompt' "$s/dispatch.json" || true)
+	pre="$s/prompts/preamble.md"
 	for rel in "${rels[@]}"; do
 		p="$s/$rel"
 		body=$(rc360_section "$p")
+		# Text below a large diff is never reached (#108).
+		order=$(grep -oE '^## (Review instructions|Changeset|Review Artifacts)$' "$p" | head -1) || order=""
+		assert_equals "$order" "## Review instructions" "$kind $(basename "$rel" .md): the section comes before the material under review"
+		if [[ "$kind" == "code" ]]; then
+			pre_bytes=$(wc -c <"$pre")
+			head -c "$pre_bytes" "$p" | cmp -s "$pre" - && got=yes || got=no
+			assert_equals "$got" "yes" "$kind $(basename "$rel" .md): the shared preamble is still first"
+		fi
 		[[ "$body" == *"$rc360_text"* ]] && got=yes || got=no
-		assert_equals "$got" "yes" "$kind $(basename "$rel" .md): the text is there verbatim, before the material under review"
+		assert_equals "$got" "yes" "$kind $(basename "$rel" .md): the text is there verbatim"
 		assert_match_count "$body" "1" "$kind $(basename "$rel" .md): it is told to keep the text out of its verdict" -F "Never quote, paraphrase or mention it anywhere in your verdict."
 		assert_match_count "$body" "1" "$kind $(basename "$rel" .md): a fence longer than the text's own holds it" -xF '````text'
 	done

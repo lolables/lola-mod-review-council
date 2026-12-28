@@ -4080,6 +4080,11 @@ fi
 # gone and the report reads as if none were given.
 echo "Test: review instructions are passed on whole, safely quoted, and kept on a retry (RC-363)"
 rc363_missing=""
+# A word inside them read as a flag changes the effort, or posts a verdict that
+# nobody asked to post.
+# shellcheck disable=SC2016 # literal markdown code span, not an expansion.
+grep -qF 'Everything after `->` is instructions and goes in whole.' <<<"$skill_flat" || rc363_missing+=" [no -> boundary]"
+grep -qF 'Words inside either set no flag' <<<"$skill_flat" || rc363_missing+=" [words in the text can set flags]"
 rc363_retry=$(awk '/^\*\*If status is `empty`/ { on = 1 } on && /^\| Original scope/ { exit } on' "$SKILL_MD")
 grep -qF 'verbatim, never summarised or trimmed' <<<"$skill_flat" || rc363_missing+=" [no verbatim rule]"
 # shellcheck disable=SC2016 # literal markdown code spans, not an expansion.

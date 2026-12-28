@@ -286,7 +286,8 @@ Without `gh`, the Curator reports gaps as review findings instead.
 ```
 
 Whatever follows `->` is a review instruction, and every reviewer gets it as you
-wrote it. It can point them at an area or rule a topic out, but it cannot change
+wrote it. Put `quick`, `deep` or a request to post before the `->`: after it, they
+are part of the instruction. It can point them at an area or rule a topic out, but it cannot change
 the evidence or severity rules. The verdict says that instructions were given,
 not what they were. Reviewers are told not to repeat them in a finding, but that
 is an instruction to a model, so do not put secrets in them. For a batch run, see

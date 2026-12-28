@@ -2352,6 +2352,11 @@ check_mutation "RC-360 review instructions stop at preparation" \
 	's/^\([[:space:]]*\)printf .%s. "\$instructions_text"$/\1:/' \
 	test-rc-assemble-prompts.sh
 
+check_mutation "RC-360 review instructions sit below the material under review" \
+	rc-assemble-prompts.sh \
+	's/^\([[:space:]]*\)printf .%s. "\$instructions_text"$/\1:/; s/^\([[:space:]]*\)echo "## Bundle"$/\1printf %s "$instructions_text"; echo "## Bundle"/' \
+	test-rc-assemble-prompts.sh
+
 check_mutation "RC-361 instructions missing from the session are dropped" \
 	rc-assemble-prompts.sh \
 	's/if \[\[ ! -s "\$session_dir\/review-instructions\.txt" \]\]; then/if false; then/' \

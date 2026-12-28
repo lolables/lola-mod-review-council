@@ -5,6 +5,44 @@ generated from [Conventional Commits](https://www.conventionalcommits.org) by
 [git-cliff](https://git-cliff.org); do not edit it by hand — run
 `task release:bump` instead.
 
+## [0.5.0] - 2026-12-28
+
+### 🚀 Features
+
+- *(review-open-prs)* [**breaking**] Skip approved PRs by default and add --since
+- *(personas)* Flag failures reported as success, and slow failures
+- *(clone)* Cap what a GitHub pull request may take up when checked out
+- *(direction)* Add a private brief on whether a change is a good idea
+- *(review-open-prs)* Name approved PRs that were pushed to afterwards
+
+### 🐛 Bug Fixes
+
+- *(verify)* Stop merging different defects that quote one line
+- *(extract)* Accept a shared context line when no other is left
+- *(prepare)* Never read a linked issue from the wrong repository
+- *(prompts)* Stop showing reviewers other people's reviews
+- *(clone)* Cap a GitHub clone's size, and say how to lift any cap
+- *(prepare)* Take a PR diff from git first, the forge's only as fallback
+- *(prepare)* Stop at once, with the cause, when a change cannot be read
+- *(prompts)* Show --review-instructions to every reviewer
+- *(prompts)* Keep words in review instructions from setting flags
+- *(verify)* Stop garbled agent text from reaching a report or PR comment
+
+### 🎨 Styling
+
+- *(prepare)* Stop masking exit statuses shellcheck 0.11 flags
+- *(prepare)* Stop masking an exit status shellcheck 0.11 flags
+
+### 🧪 Testing
+
+- *(doc-guards)* Stop RC-205 failing on a loaded machine
+- *(prepare)* Hide gh without linking directories into the test PATH
+
+### ⚙️ Miscellaneous Tasks
+
+- *(clone)* Raise the default changed-file cap to 500
+- *(test)* Run the macOS jobs on demand only
+
 ## [0.4.0] - 2026-12-07
 
 ### 🚀 Features

@@ -49,12 +49,12 @@ if [[ "$input_type" == "pr_number" ]] || [[ "$input_type" == "url" ]]; then
 	# slow. Going on found no changes, and a wrong number, an expired login or a
 	# dead network was reported as a pull request with nothing to review.
 	pr_where="#${pr_number} of ${forge_owner}/${forge_repo}"
+	if [[ -z "$forge_owner" || -z "$forge_repo" ]]; then
+		json_output "skip" "Pull request #${pr_number} cannot be looked up: this repository has no origin that names a host and project to ask. A local path does not, nor does an http(s) URL with a port. Nothing was reviewed. For a pull request on GitHub or GitLab, give its full URL with --scope url. If a GitLab host's web address has a port, set it as that host's api_host in the GitLab CLI and leave it out of the URL. For any other host, check its branch out and review it with --base <target branch>."
+		exit 0
+	fi
 	if [[ "$forge_tool" == "none" ]]; then
-		if [[ -n "${RC_FORGE_CLI:-}" ]]; then
-			json_output "skip" "Reading pull request ${pr_where} needs ${RC_FORGE_CLI}, which is not installed. Nothing was reviewed. Install it from ${RC_FORGE_CLI_URL}, run '${RC_FORGE_CLI} auth login', then re-run the review."
-		else
-			json_output "skip" "Pull request #${pr_number} cannot be looked up: this repository has no origin on github.com or a GitLab host. Nothing was reviewed. For a pull request on one of those, give its full URL with --scope url. For any other host, check its branch out and review it with --base <target branch>."
-		fi
+		json_output "skip" "Reading pull request ${pr_where} needs ${RC_FORGE_CLI}, which is not installed. Nothing was reviewed. Install it from ${RC_FORGE_CLI_URL}, run '${RC_FORGE_CLI} auth login', then re-run the review."
 		exit 0
 	fi
 
@@ -69,8 +69,11 @@ if [[ "$input_type" == "pr_number" ]] || [[ "$input_type" == "url" ]]; then
 		fi
 		if [[ -z "$pr_title" ]]; then
 			pr_fetch_error="${pr_fetch_error:-the forge answered without its details}"
+			# Named with its host, or the CLI asks its default one instead.
+			pr_repo_arg="${forge_owner}/${forge_repo}"
+			[[ "$forge_host" == "github.com" ]] || pr_repo_arg="${forge_host}/${pr_repo_arg}"
 			pr_next=$(rc_next_step "$forge" "$forge_host" "$pr_fetch_error" \
-				"Run '${RC_FORGE_PR_CMD} view ${pr_number} -R ${forge_owner}/${forge_repo}' to see the problem in full, then re-run the review.")
+				"Run '${RC_FORGE_PR_CMD} view ${pr_number} -R ${pr_repo_arg}' to see the problem in full, then re-run the review.")
 			json_output "skip" "Could not read pull request ${pr_where}: ${pr_fetch_error%.}. Nothing was reviewed. ${pr_next}"
 			exit 0
 		fi

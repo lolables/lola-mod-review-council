@@ -8,6 +8,7 @@
 #   - json_output()  — structured JSON output helper
 #   - build_repo_flag() — constructs --repo flag for gh/glab CLI
 #   - parse_remote() — splits a git remote into host / owner / repo
+#   - parse_forge_remote() — the same, reading past the port of an ssh:// remote
 #   - project_path_ok() — gates an owner/repo project path segment by segment
 #   - rc_timeout() — runs a command under the resolved GNU timeout binary
 #   - cap_from_env() — reads a size or count cap from the environment
@@ -400,9 +401,9 @@ build_repo_flag() {
 #     the gh path open: it can only ever cost the caller an optimisation, and a
 #     ported remote losing that is the intended trade.
 #   - rc-prepare.sh compares the host to pick a forge. A blank host matches
-#     none, so the session degrades to forge=local — also safe, but a heavier
-#     consequence than a lost fast path, since the review then covers the branch
-#     diff rather than the pull request the caller asked about.
+#     none, so the session degrades to forge=local: the branch diff is reviewed
+#     without forge enrichment. A pull request number needs a forge, so there
+#     it asks parse_forge_remote (below) instead.
 rc_remote_host="" rc_remote_owner="" rc_remote_repo="" rc_remote_path=""
 # shellcheck disable=SC2034 # the four are this function's return values, read
 # by the scripts that source this library rather than anywhere inside it.
@@ -423,6 +424,23 @@ parse_remote() { # url -> sets rc_remote_host / rc_remote_owner / rc_remote_repo
 		# `[^/]+` is greedy, so a trailing `.git` lands inside the repo group.
 		rc_remote_repo="${BASH_REMATCH[2]%.git}"
 	fi
+}
+
+# parse_remote, for the one question an SSH port has no bearing on: which forge
+# serves this checkout? The port of an `ssh://` remote belongs to the SSH
+# daemon, never to the API a forge CLI calls, and self-hosted instances often
+# move it. An http(s) port may well be the API's own, so it is still refused,
+# as is every scp-like form parse_remote refuses.
+#
+# Never for deciding whether two remotes are the same endpoint: that is what
+# parse_remote keeps the port strict for.
+parse_forge_remote() { # url -> sets the same four globals as parse_remote
+	local url="$1"
+	# git accepts a trailing slash, as pasted from a browser; the path does not.
+	while [[ "$url" == */ ]]; do url="${url%/}"; done
+	[[ "$url" =~ ^([Ss][Ss][Hh]://([^@/]+@)?[^@/:]+):[0-9]+(/.*)$ ]] &&
+		url="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+	parse_remote "$url"
 }
 
 # Status 0 when <owner>/<repo> is a project path safe to hand a forge CLI.

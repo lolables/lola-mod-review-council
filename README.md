@@ -317,6 +317,14 @@ findings are checked against that directory, so a target reached through `..`,
 an absolute path, or a symlink leading elsewhere is refused rather than
 reviewed and then silently emptied. `cd` to a directory that contains it.
 
+A PR number is looked up on the host of the checkout's `origin`: github.com,
+gitlab.com, or any self-hosted GitLab `glab` is logged in to. If `origin` uses a
+different hostname from the web address, such as an SSH alias, give the full URL
+instead. A port in an `ssh://` origin is fine. If the web address has a port, log
+in with `glab auth login --hostname <host> --api-host <host>:<port>`. If `origin`
+itself is an `https://` address with a port, also give the full URL, without the
+port, instead of the number.
+
 An agent starting the review mid-session should pass the target as the skill's
 arguments, as above. Without arguments, the council takes its target from the
 request in the conversation, and falls back to the defaults only when that
@@ -787,7 +795,7 @@ The change under review never configures its own review. Inside a git repository
 |--------------------------------------------------------------------|---------------------------------------------------------------------------|
 | `changed`, `all`, `paths`                                           | Merge-base of HEAD with the base branch                                   |
 | A PR or URL reviewed in a separate clone                           | The commit the forge diffed the PR against, read from the clone, wherever you start the review |
-| The same, when the clone cannot supply it (GitLab, a failed clone) | Your checkout's merge-base with the PR base, only if it is a checkout of the same repository; otherwise none |
+| The same, when the clone cannot supply it (GitLab, a failed clone) | In a checkout of the same repository, the merge-base of HEAD with `origin/<base>`, else the local `<base>` unless it holds the PR's head, then the same for `main` and `master`; otherwise none |
 | `range`                                                            | Start of the range; for `A...B`, the merge-base of A and B                |
 | A PR reviewed in place                                             | Merge-base of HEAD with `origin/<base>`, else the local `<base>`          |
 
@@ -797,7 +805,10 @@ For `range`, the trust anchor is the range start, and it must be a commit you tr
 untrusted branch can land on a commit the contributor wrote, and its configuration is then what the review obeys.
 
 - An edit takes effect once it is committed to the base branch, the same model as GitHub's `pull_request_target`.
-  Uncommitted edits are ignored inside git.
+  Uncommitted edits are ignored inside git. Where your checkout supplies a PR's configuration, both `origin/<base>` and
+  the branch you are on must hold the edit, so fetch and update first.
+- For a PR given by URL and reviewed from your checkout's configuration, `origin` must name the same host as the URL,
+  without a port. A PR given by number has no such limit.
 - If no base can be resolved (no base branch, or a shallow clone that lacks its history), no project configuration is
   used and the reason is recorded in the session's `tracking.md`. In a shallow clone, fetch the base branch history.
 - `Constitution` must be a repository-relative path to a regular file. Absolute paths, `..` segments, empty segments,

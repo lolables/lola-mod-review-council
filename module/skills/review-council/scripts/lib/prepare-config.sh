@@ -109,6 +109,9 @@ else
 			# in only when it is a checkout of the same repository: same host and
 			# project path, the clone script's own test. Anything else is another
 			# project's configuration, or none, and never this pull request's.
+			# A pull request number needs no comparison: its project was read from
+			# this checkout's origin, which parse_remote may not name (an ssh://
+			# remote with a port).
 			config_clone_top=""
 			[[ "$review_root" != "." ]] &&
 				config_clone_top=$(git -C "$review_root" rev-parse --show-toplevel 2>/dev/null) || true
@@ -137,26 +140,37 @@ else
 				gitlab) config_want_host="gitlab.com" ;;
 				*) ;;
 				esac
-				if [[ -n "$rc_remote_host" && "${rc_remote_host,,}" == "${config_want_host,,}" &&
-					"${rc_remote_path,,}" == "${forge_owner,,}/${forge_repo,,}" ]]; then
-					config_base="${pr_base:-}"
-					# shellcheck disable=SC2312 # rc_config_commit cannot fail: it ends in `|| true`.
-					[[ -n "$config_base" && -n "$(rc_config_commit "$config_base")" ]] || config_base=""
-					if [[ -z "$config_base" ]]; then
-						for config_ref in main master; do
-							# shellcheck disable=SC2312 # rc_config_commit cannot fail: it ends in `|| true`.
-							if [[ -n "$(rc_config_commit "$config_ref")" ]]; then
-								config_base="$config_ref"
-								break
+				if [[ "$input_type" == "pr_number" ]] ||
+					[[ -n "$rc_remote_host" && "${rc_remote_host,,}" == "${config_want_host,,}" &&
+						"${rc_remote_path,,}" == "${forge_owner,,}/${forge_repo,,}" ]]; then
+					# The remote-tracking ref first, as for an in-place review: a
+					# change checked out as a local branch named like its target
+					# (a fork's `main`) would otherwise be its own base, and its
+					# own configuration would be obeyed. Without that ref, a local
+					# branch that holds the change's head is no base either. That
+					# test runs in the operator's own checkout, so it is bounded
+					# and may not fetch a head a partial clone lacks, as in
+					# prepare-target.sh; rc_git_network_env has run there.
+					config_base=""
+					for config_name in ${pr_base:+"$pr_base"} main master; do
+						for config_ref in "refs/remotes/origin/${config_name}" "refs/heads/${config_name}"; do
+							config_probe=$(rc_config_commit "$config_ref")
+							[[ -n "$config_probe" ]] || continue
+							if [[ "$config_ref" == refs/heads/* && -n "${pr_head_sha:-}" ]] &&
+								rc_timeout 30 "${RC_GIT_NO_PROMPT[@]}" GIT_NO_LAZY_FETCH=1 \
+									git merge-base --is-ancestor "$pr_head_sha" "$config_probe" >/dev/null 2>&1; then
+								continue
 							fi
+							config_base="$config_ref"
+							break 2
 						done
-					fi
+					done
 					if [[ -n "$config_base" ]]; then
-						config_how="merge-base of ${config_base} and HEAD"
+						config_how="merge-base of ${config_base#refs/*/} and HEAD"
 						config_rev=$(rc_config_merge_base "$config_base" HEAD)
 						config_failure=""
 					else
-						config_failure+=", and this checkout has no ${pr_base:-main or master} branch"
+						config_failure+=", and this checkout has no usable base branch"
 					fi
 				else
 					config_failure+=", and the review was not started from a checkout of ${forge_owner}/${forge_repo}"

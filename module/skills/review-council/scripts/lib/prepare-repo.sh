@@ -90,6 +90,12 @@ forge_repo=""
 # where no checkout can tell them, and a self-hosted GitLab is not gitlab.com.
 # Blank whenever forge is `local`: there is no forge to address.
 forge_host=""
+# True when forge=gitlab is only a reading of the origin's host, for a pull
+# request number on a host that is neither github.com nor gitlab.com.
+# rc-prepare.sh has glab confirm it before anything else calls the forge.
+forge_host_inferred=false
+# A plain DNS name, the only thing glab is ever given as a host.
+gitlab_host_re='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$'
 
 if [[ "$input_type" == "url" ]]; then
 	parse_remote "$input_value"
@@ -117,7 +123,6 @@ if [[ "$input_type" == "url" ]]; then
 	# whitespace, so a newline payload fails the match.
 	github_pr_url_re='^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]+/([^/]+)/([^/]+)/pull/([0-9]+)([/?#][^[:space:]]*)?$'
 	gitlab_mr_url_re='^[Hh][Tt][Tt][Pp][Ss]?://([A-Za-z0-9.-]+)(:[0-9]+)?/(.+)/-/merge_requests/([0-9]+)([/?#][^[:space:]]*)?$'
-	gitlab_host_re='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$'
 	url_authority=""
 	url_pr_number=""
 	url_unreadable_message="Cannot read a project and pull/merge request number from '${scope_value}'. Expected https://github.com/OWNER/REPO/pull/N or https://HOST/GROUP/PROJECT/-/merge_requests/N."
@@ -204,7 +209,11 @@ if [[ "$input_type" == "url" ]]; then
 	input_value="$url_pr_number"
 else
 	remote_url=$(git remote get-url origin 2>/dev/null || echo "")
-	parse_remote "$remote_url"
+	if [[ "$input_type" == "pr_number" ]]; then
+		parse_forge_remote "$remote_url"
+	else
+		parse_remote "$remote_url"
+	fi
 	# The whole host, never a substring of it: `mygithub.com` contains
 	# `github.com` outright, and matching it with an unescaped dot makes
 	# `github.company.com` a hit too (`github` + any char + `com`). Either one
@@ -219,7 +228,26 @@ else
 	# against its own default host, so reaching an enterprise install means
 	# handling GH_HOST / `gh auth login --hostname` — a feature, not a
 	# hostname pattern.
-	*) ;;
+	#
+	# A pull request number is the exception, because it means nothing without
+	# a forge. No hostname identifies a self-hosted GitLab, but glab knows
+	# which hosts the user logged it in to, so the host is taken as GitLab
+	# provisionally and rc-prepare.sh asks. Only a network remote is worth
+	# asking about: `file:///srv/x/y` parses to a host named "file". So is
+	# only a usable project path, or the answer would lead nowhere. Every
+	# other scope reviews the local diff and must not make that call.
+	*)
+		if [[ "$input_type" == "pr_number" ]] &&
+			[[ "$remote_url" =~ ^([Ss][Ss][Hh]|[Hh][Tt][Tt][Pp][Ss]?):// ||
+				("$remote_url" == *:* && "$remote_url" != *://*) ]] &&
+			[[ "$rc_remote_host" =~ $gitlab_host_re ]] &&
+			[[ "$rc_remote_path" == */* ]] &&
+			project_path_ok "${rc_remote_path%/*}" "${rc_remote_path##*/}"; then
+			forge="gitlab"
+			forge_host="${rc_remote_host,,}"
+			forge_host_inferred=true
+		fi
+		;;
 	esac
 	if [[ "$forge" == "github" ]]; then
 		forge_owner="$rc_remote_owner"

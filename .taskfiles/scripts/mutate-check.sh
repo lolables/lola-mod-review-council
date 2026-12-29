@@ -2442,6 +2442,62 @@ check_mutation "RC-353 a base that cannot be compared stops the review" \
 	's/^\([[:space:]]*\)! git merge-base "\$base_branch" HEAD .*$/\1false; then/' \
 	test-rc-prepare-git-edges.sh
 
+# A pull request number on a self-hosted origin. Unmarked as inferred, the host
+# is not put to glab up front, and the refusal no longer says where it came from.
+check_mutation "RC-368 an origin's host is confirmed before it is used" \
+	lib/prepare-repo.sh \
+	's/^\([[:space:]]*\)forge_host_inferred=true$/\1forge_host_inferred=false/' \
+	test-rc-prepare-owner.sh
+
+# The port of an ssh:// remote hid the host, so the number was never looked up.
+check_mutation "RC-369 an SSH port does not hide the forge" \
+	lib/prepare-repo.sh \
+	's/^\([[:space:]]*\)parse_forge_remote "\$remote_url"$/\1parse_remote "$remote_url"/' \
+	test-rc-prepare-owner.sh
+
+# Reviewing a local diff must not contact the checkout's private host.
+check_mutation "RC-370 a local diff review makes no login check" \
+	lib/prepare-repo.sh \
+	's/^\([[:space:]]*\)if \[\[ "\$input_type" == "pr_number" \]\] &&$/\1if true \&\&/' \
+	test-rc-prepare-owner.sh
+
+# An http(s) port can be the API's own; dropping it aims calls elsewhere.
+check_mutation "RC-371 only an SSH port is read past" \
+	rc-lib.sh \
+	's/=~ ^(\[Ss\]\[Ss\]\[Hh\]:/=~ ^([A-Za-z]+:/' \
+	test-rc-lib.sh
+
+# The origin's port hid the host here too, and the project's own review
+# configuration was dropped without the user asking for that.
+check_mutation "RC-372 an MR number keeps its checkout's configuration" \
+	lib/prepare-config.sh \
+	's/^\([[:space:]]*\)if \[\[ "\$input_type" == "pr_number" \]\] ||$/\1if false ||/' \
+	test-rc-prepare-config-source.sh
+
+# RC-370 covers unrecognised hosts; github.com and gitlab.com are matched by
+# name, so only the strict parse keeps a ported origin's diff review local.
+check_mutation "RC-373 a local diff review keeps the strict parse" \
+	lib/prepare-repo.sh \
+	's/^\([[:space:]]*\)if \[\[ "\$input_type" == "pr_number" \]\]; then$/\1if true; then/' \
+	test-rc-prepare-owner.sh
+
+# A change checked out as a local branch named like its target was its own base,
+# so its own configuration was obeyed.
+check_mutation "RC-374 a change does not configure its own review" \
+	lib/prepare-config.sh \
+	's#^\([[:space:]]*\)for config_ref in "refs/remotes/origin/${config_name}" #\1for config_ref in #' \
+	test-rc-prepare-config-source.sh
+
+check_mutation "RC-375 a local branch holding the change is not its base" \
+	lib/prepare-config.sh \
+	's#^\([[:space:]]*\)if \[\[ "\$config_ref" == refs/heads/\* .*$#\1if false \&\&#' \
+	test-rc-prepare-config-source.sh
+
+check_mutation "RC-376 the pull request's target branch is its base" \
+	lib/prepare-config.sh \
+	's/^\([[:space:]]*\)for config_name in .* main master; do$/\1for config_name in main master; do/' \
+	test-rc-prepare-config-source.sh
+
 total=$((caught + missed + broken + applied))
 echo ""
 echo "========================================"

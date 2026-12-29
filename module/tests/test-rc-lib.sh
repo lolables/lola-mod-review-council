@@ -117,6 +117,28 @@ empty remote||||
 bare hostname|github.com|||
 CASES
 
+# The forge question alone may read past an SSH port. Every other refusal
+# parse_remote makes must survive, an http(s) port above all.
+echo "Test 7a: parse_forge_remote reads past an ssh:// port and nothing else"
+while IFS='|' read -r label remote want_host want_path; do
+	[[ -z "$label" ]] && continue
+	parse_forge_remote "$remote"
+	assert_equals "$rc_remote_host" "$want_host" "$label — host"
+	assert_equals "$rc_remote_path" "$want_path" "$label — path"
+done <<'CASES'
+ssh:// + port|ssh://git@git.corp.net:2222/g/sub/p.git|git.corp.net|g/sub/p
+ssh:// + port, no user|ssh://git.corp.net:2222/g/p.git|git.corp.net|g/p
+SSH:// + port|SSH://git@git.corp.net:2222/g/p.git|git.corp.net|g/p
+ssh://, no port|ssh://git@git.corp.net/g/p.git|git.corp.net|g/p
+scp-style|git@git.corp.net:g/p.git|git.corp.net|g/p
+https + port|https://git.corp.net:8443/g/p.git||
+http + port|http://git.corp.net:8080/g/p.git||
+scp-style, digit owner|git@git.corp.net:1234/p.git||
+ssh:// + port, no path|ssh://git@git.corp.net:2222||
+trailing slashes|https://git.corp.net/g/p.git//|git.corp.net|g/p
+absolute path|/srv/git/p.git||
+CASES
+
 echo "Test: GNU timeout gates only the scripts that make forge calls"
 # rc-lib.sh used to check for GNU timeout at source time, gating all eight
 # sourcing scripts on a dependency only three of them use. On a macOS host

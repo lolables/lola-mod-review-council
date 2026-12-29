@@ -65,7 +65,20 @@ rc_url_gh_calls="" rc_url_glab_calls=""
 rc_url_forge="" rc_url_owner="" rc_url_repo="" rc_url_host=""
 rc_url_status="" rc_url_message=""
 run_url_scope() { # pr-url [glab-hosts|none] -> sets rc_url_{gh_calls,glab_calls,forge,owner,repo,host,status,message}
-	local url="$1" glab_hosts="${2:-gitlab.com git.example.org}" work bin cache result sess run_path
+	run_forge_scope "" "$1" "${2:-gitlab.com git.example.org}" --scope url --scope-value "$1"
+}
+
+# The same run and the same stubs for a pull request number, whose project and
+# host come from the checkout's origin instead. Publishes the same rc_url_*.
+run_pr_scope() { # origin [glab-hosts|none]
+	run_forge_scope "$1" "https://forge.invalid/web-url" "${2:-gitlab.com git.example.org}" --scope pr --scope-value 7
+}
+
+run_forge_scope() { # origin web-url glab-hosts|none prepare-arg...
+	# STUB_MR_ERROR, when set, is what the fake `glab mr view` fails with.
+	local mr_error="${STUB_MR_ERROR:-}"
+	local origin="$1" url="$2" glab_hosts="$3" work bin cache result sess run_path
+	shift 3
 	work=$(mktemp -d)
 	bin=$(mktemp -d)
 	cache=$(mktemp -d)
@@ -84,6 +97,10 @@ case "\$1 \$2" in
 	esac
 	;;
 "mr view")
+	if [[ -n "$mr_error" ]]; then
+		echo "$mr_error" >&2
+		exit 1
+	fi
 	echo '{"title":"Add feature","description":"Body","target_branch":"main","source_branch":"feature","web_url":"$url","state":"opened"}'
 	;;
 "mr diff")
@@ -122,10 +139,10 @@ GH
 		done
 		run_path="$bin:$bin/sys"
 	fi
-	setup_repo "$work" feature ""
+	setup_repo "$work" feature "$origin"
 	result=$(cd "$work" && PATH="$run_path" XDG_CACHE_HOME="$cache" \
 		AGENTS_DIR="$SCRIPT_DIR/../agents" \
-		bash "$SCRIPT" --mode code --scope url --scope-value "$url" 2>/dev/null)
+		bash "$SCRIPT" --mode code "$@" 2>/dev/null)
 	rc_url_gh_calls=$(cat "$bin/gh.log" 2>/dev/null || true)
 	rc_url_glab_calls=$(cat "$bin/glab.log" 2>/dev/null || true)
 	rc_url_status=$(echo "$result" | jq -r '.status // empty')
@@ -248,6 +265,26 @@ rc_url_glab_calls=$(cat "$local_bin/glab.log" 2>/dev/null || true)
 assert_glab_called "mr view 5 -R gitlab.com/g/s/p --output json" "local subgroup checkout — mr view addressed"
 assert_glab_called "mr diff 5 -R gitlab.com/g/s/p --raw" "local subgroup checkout — mr diff addressed"
 rm -rf "$local_bin" "$local_work" "$local_cache"
+
+# A diff review needs no forge, so it must not call a private host to find one.
+# Ahead of Test 6, whose helper dies on a skipped session: a run that did call
+# glab there would end the suite before this could say why.
+echo "Test 4c: a local diff review of a self-hosted checkout never calls glab"
+for origin in "git@git.example.org:g/p.git" "ssh://git@git.example.org:2222/g/p.git"; do
+	run_forge_scope "$origin" "" "git.example.org"
+	assert_equals "$rc_url_status" "ok" "diff review, $origin — status"
+	assert_equals "$rc_url_forge" "local" "diff review, $origin — forge"
+	assert_equals "$rc_url_glab_calls" "" "diff review, $origin — glab never called"
+done
+
+# github.com and gitlab.com are matched by name, so there the strict parse is
+# all that keeps a ported origin's diff review as it was.
+echo "Test 4d: an SSH port still leaves a local diff review without a forge"
+for host in gitlab.com github.com; do
+	run_forge_scope "ssh://git@$host:22/g/p.git" "" "gitlab.com github.com"
+	assert_equals "$rc_url_status" "ok" "diff review, ported $host — status"
+	assert_equals "$rc_url_forge" "local" "diff review, ported $host — forge"
+done
 
 echo "Test 5: unsafe github origin degrades to local"
 assert_forge_fields "https://github.com/acme/widgets;id" local none none "unsafe github origin"
@@ -529,6 +566,93 @@ assert_equals "$rc_url_glab_calls" "" "ported github.com MR URL — glab never c
 run_url_scope "https://GitHub.com/g/p/-/merge_requests/1" "github.com gitlab.com"
 assert_equals "$rc_url_status" "skip" "github.com MR URL — status"
 assert_equals "$rc_url_glab_calls" "" "github.com MR URL — glab never called"
+
+# Tests 40-46 are a merge request NUMBER in a checkout of a self-hosted
+# project. No hostname identifies a self-hosted GitLab, so the origin's host is
+# put to glab, which knows the hosts the user logged it in to.
+echo "Test 40: an MR number in a self-hosted checkout is looked up on that host"
+run_pr_scope "git@git.example.org:g/sub/p.git"
+assert_equals "$rc_url_status" "ok" "self-hosted MR number — status"
+assert_equals "$rc_url_forge" "gitlab" "self-hosted MR number — forge"
+assert_equals "$rc_url_owner" "g/sub" "self-hosted MR number — owner"
+assert_equals "$rc_url_repo" "p" "self-hosted MR number — repo"
+assert_equals "$rc_url_host" "git.example.org" "self-hosted MR number — host"
+first_glab_call=$(head -n1 <<<"$rc_url_glab_calls")
+assert_equals "$first_glab_call" "glab auth status --hostname git.example.org" \
+	"self-hosted MR number — the login check is glab's first call"
+assert_glab_called "mr view 7 -R git.example.org/g/sub/p --output json" "self-hosted MR number — mr view addressed"
+assert_glab_called "mr diff 7 -R git.example.org/g/sub/p --raw" "self-hosted MR number — mr diff addressed"
+
+# An `ssh://` port is the SSH daemon's, and self-hosted instances often move it.
+echo "Test 41: every self-hosted remote form names the same project"
+while IFS='|' read -r label origin; do
+	run_pr_scope "$origin"
+	assert_equals "$rc_url_host" "git.example.org" "$label — host"
+	assert_glab_called "mr view 7 -R git.example.org/g/sub/p --output json" "$label — mr view addressed"
+done <<'CASES'
+https origin|https://git.example.org/g/sub/p.git
+ssh:// origin|ssh://git@git.example.org/g/sub/p.git
+ssh:// origin with a port|ssh://git@git.example.org:2222/g/sub/p.git
+https origin with a trailing slash|https://git.example.org/g/sub/p/
+ssh:// origin with a port, no user|ssh://git.example.org:2222/g/sub/p
+mixed-case origin|SSH://git@Git.Example.ORG:2222/g/sub/p.git
+CASES
+
+# The gate is what keeps glab's token off a host the user never logged in to,
+# and it is also the only thing that says the host is a GitLab at all.
+echo "Test 42: a host glab is not logged in to is refused before any other glab call"
+run_pr_scope "git@git.evil.example:g/p.git"
+assert_equals "$rc_url_status" "skip" "unconfigured origin host — status"
+assert_message_has "Pull request #7 cannot be looked up on git.evil.example" "unconfigured origin host"
+assert_message_has "glab auth login --hostname git.evil.example" "unconfigured origin host — names the fix"
+assert_message_has "--api-host git.evil.example:<port>" "unconfigured origin host — covers a ported web address"
+assert_message_has "--scope url" "unconfigured origin host — offers the full URL"
+assert_message_has "--base <target branch>" "unconfigured origin host — offers a local review"
+assert_equals "$rc_url_glab_calls" "glab auth status --hostname git.evil.example" \
+	"unconfigured origin host — the login check is the only glab call"
+assert_equals "$rc_url_gh_calls" "" "unconfigured origin host — gh never called"
+
+echo "Test 43: no glab on PATH is refused, naming the host"
+run_pr_scope "git@git.example.org:g/p.git" none
+assert_equals "$rc_url_status" "skip" "no glab, MR number — status"
+assert_message_has "cannot be looked up on git.example.org" "no glab, MR number"
+assert_message_has "glab is not installed" "no glab, MR number"
+assert_message_has "glab auth login --hostname git.example.org" "no glab, MR number — names the login too"
+
+# An http(s) port may be the API's own, and glab cannot be given one. A path, a
+# file:// remote and an unusable name are not hosts to ask about.
+echo "Test 44: an origin that names no host to ask never reaches glab"
+while IFS='|' read -r label origin; do
+	run_pr_scope "$origin" "git.example.org file repos -bad.example"
+	assert_equals "$rc_url_status" "skip" "$label — status"
+	assert_message_has "no origin that names a host and project to ask" "$label"
+	assert_message_has "set it as that host's api_host" "$label — says how to reach a ported host"
+	assert_equals "$rc_url_glab_calls" "" "$label — glab never called"
+done <<'CASES'
+https origin with a port|https://git.example.org:8443/g/p.git
+no origin|
+absolute path|/srv/git/g/p.git
+relative path|repos/g/p.git
+file:// origin|file:///srv/g/p.git
+hyphen-led host|ssh://git@-bad.example/g/p.git
+traversal path|https://git.example.org/g/../p.git
+traversal path on gitlab.com|https://gitlab.com/g/../p.git
+single-segment path|https://git.example.org/p.git
+CASES
+
+# Left to its default, glab would look the number up on another instance.
+echo "Test 45: a lookup that fails names the host in the command it suggests"
+STUB_MR_ERROR="something unexpected" run_pr_scope "git@git.example.org:g/sub/p.git"
+assert_equals "$rc_url_status" "skip" "failed self-hosted lookup — status"
+assert_message_has "glab mr view 7 -R git.example.org/g/sub/p" "failed self-hosted lookup"
+
+echo "Test 46: github.com and gitlab.com origins are not put to the login check"
+run_pr_scope "https://github.com/acme/widgets.git"
+assert_equals "$rc_url_forge" "github" "github.com PR number — forge"
+assert_equals "$rc_url_glab_calls" "" "github.com PR number — glab never called"
+run_pr_scope "git@gitlab.com:g/p.git" "git.example.org"
+assert_equals "$rc_url_forge" "gitlab" "gitlab.com MR number — forge"
+assert_glab_not_called "auth status" "gitlab.com MR number — no login check"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

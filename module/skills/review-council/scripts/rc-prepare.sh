@@ -52,11 +52,18 @@ if [[ -f "$RC_LIB_DIR/forge/${forge}.sh" ]]; then
 fi
 
 # A host the user named in a URL is untrusted until the adapter says otherwise:
-# a forge CLI may hand its credentials to any host it is aimed at. Asked here,
+# a forge CLI may hand its credentials to any host it is aimed at. So is one
+# prepare-repo.sh read from the origin of a pull request number, where the
+# answer also settles whether the host is that forge at all. Asked here,
 # before the first stage that calls the forge, and terminal when refused.
-if [[ "$input_type" == "url" ]] && declare -F rc_forge_host_refusal >/dev/null; then
+if [[ "$input_type" == "url" || "$forge_host_inferred" == true ]] &&
+	declare -F rc_forge_host_refusal >/dev/null; then
 	host_refusal=$(rc_forge_host_refusal "$forge_host")
 	if [[ -n "$host_refusal" ]]; then
+		# The user gave a number, not a host, so say where the host came from
+		# and what to do when it is not the one they meant.
+		[[ "$forge_host_inferred" != true ]] ||
+			host_refusal="Pull request #${input_value} cannot be looked up on ${forge_host}, the host of this repository's origin. ${host_refusal} If its web address has a port, log in with 'glab auth login --hostname ${forge_host} --api-host ${forge_host}:<port>'. Nothing was reviewed. If the pull request's web address names another host, give its full URL with --scope url. If ${forge_host} is not a GitLab host, check the pull request's branch out and review it with --base <target branch>."
 		json_output "skip" "$host_refusal"
 		exit 0
 	fi

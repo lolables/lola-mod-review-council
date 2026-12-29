@@ -75,10 +75,10 @@ rc_forge_glab() {
 # rc_forge_glab_admits <host> <owner> <repo> — status 0 when a call may be
 # made: the project is named, and the host is gitlab.com or passes the gate.
 #
-# rc-prepare.sh runs rc_forge_host_refusal before any adapter call under
-# `--scope url`; this asks again rather than trusting that it ran, so an
-# adapter function reached by any other path still cannot hand glab's token to
-# a host the user never logged glab in to. The answer is kept per host for the
+# rc-prepare.sh runs rc_forge_host_refusal before any adapter call for a host
+# named in a URL or inferred from the origin; this asks again rather than
+# trusting that it ran, so an adapter function reached by any other path still
+# cannot hand glab's token to a host the user never logged glab in to. The answer is kept per host for the
 # process: asked per call, a self-hosted run checked five times, and one
 # transient failure could empty a single artifact while its siblings were
 # fetched. The cache fails closed: a network blip during the one check refuses
@@ -180,8 +180,10 @@ rc_forge_fetch_diff() {
 }
 
 # <message> — why <host> must not be contacted, or nothing when it may.
-# Optional capability, asked by rc-prepare.sh about a host the user named
-# (`--scope url`) before any other forge call.
+# Optional capability, asked by rc-prepare.sh before any other forge call about
+# a host the user named (`--scope url`), or one it read from the origin for a
+# pull request number (`--scope pr`), where the answer is quoted in a longer
+# message.
 #
 # glab sends its stored token (as PRIVATE-TOKEN) to whatever host it is pointed
 # at, configured or not, so a pasted MR URL on a hostile host would collect the
@@ -198,7 +200,7 @@ rc_forge_fetch_diff() {
 rc_forge_host_refusal() {
 	local host="$1" status
 	if ! command -v glab >/dev/null 2>&1; then
-		echo "glab is not installed; it is required to review a GitLab merge request."
+		echo "glab is not installed; it is required to review a GitLab merge request. Install it from ${RC_FORGE_CLI_URL} and run 'glab auth login --hostname ${host:-gitlab.com}' first."
 		return 0
 	fi
 	if [[ -n "$host" ]]; then

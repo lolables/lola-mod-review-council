@@ -337,8 +337,18 @@ an unsupported forge, and a GitLab URL with a port is refused, because glab
 addresses a host by name only. Both refusals, and a URL whose project or number
 cannot be read, are terminal `skip`s.
 
-**Host refusal gate.** Before any other forge call under `--scope url`,
-`rc-prepare.sh` runs `rc_forge_host_refusal <host>`, which passes only when
+**Number scope.** `--scope pr N` takes host and project from `origin`.
+`github.com` and `gitlab.com` are matched by name. Any other host is read as
+GitLab provisionally (`forge_host_inferred`) and must pass the host refusal gate
+below; refused, the run is a terminal `skip` naming the host. `ssh://` port is
+ignored (`parse_forge_remote`): it is the SSH daemon's, not the API's. An
+http(s) port still leaves the host unnamed, so glab is not asked. Scopes
+other than `pr` and `url` review the local diff, stay `forge=local` on such a
+host, and make no login check.
+
+**Host refusal gate.** Before any other forge call under `--scope url`, or under
+`--scope pr` on an inferred host, `rc-prepare.sh` runs
+`rc_forge_host_refusal <host>`, which passes only when
 `glab auth status --hostname <host>` does. For a host absent from glab's config
 that check fails locally, without contacting the host, so a pasted MR URL on a
 host the user never logged glab in to collects no credentials. Adapter
@@ -648,7 +658,8 @@ plus `--url https://<host>/<owner>/<repo>.git` whenever the session has a host,
 so a self-hosted GitLab is never silently swapped for gitlab.com, and
 `--head-sha <pr_head_sha>` whenever the adapter read a valid head commit, so
 either forge's tree is the commit the diff was read at. That host has already
-passed `rc_forge_host_refusal` under `--scope url` before this script runs. A
+passed `rc_forge_host_refusal` before this script runs, under `--scope url` or
+an inferred `--scope pr`. A
 GitHub Enterprise or other self-hosted GitHub install is refused earlier and
 never gets this far, so the non-`github.com` GitHub paths below document the
 script's own contract, not a capability the module offers.

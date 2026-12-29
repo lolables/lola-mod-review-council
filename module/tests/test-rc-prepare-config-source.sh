@@ -799,6 +799,102 @@ assert_session "$sess" "Base SHA" "2222222222222222222222222222222222222222" \
 assert_session "$sess" "Head SHA" "1111111111111111111111111111111111111111" "the forge's head is recorded"
 rm -rf "$work" "$bindir"
 
+echo "Test 33-ssh: an MR number from an SSH-ported origin still reads this checkout's configuration"
+# The number was looked up through this origin, so this checkout is the merge
+# request's project by construction. parse_remote names no host for an ssh://
+# remote with a port, and comparing against that dropped the configuration.
+# The base turns triage ON, so the built-in default cannot pass for it.
+work=$(mktemp -d)
+bindir=$(mktemp -d)
+setup_repo "$work" feature "ssh://git@git.example.org:2222/g/sub/p.git" >/dev/null
+(
+	cd "$work"
+	git checkout -q main
+	printf '## Review Council Configuration\n\n- Subsystem triage: on\n' >AGENTS.md
+	git add AGENTS.md
+	git commit -qm config
+	git checkout -q -B feature main
+	echo "// change" >>a.go
+	git commit -qam change
+)
+base_sha=$(git -C "$work" rev-parse main)
+# It reads the target branch and head from files beside it, so later cases can
+# change them.
+printf '%s' main >"$bindir/target"
+printf '%s' 1111111111111111111111111111111111111111 >"$bindir/head-sha"
+cat >"$bindir/glab" <<'GLAB'
+#!/usr/bin/env bash
+here="${0%/*}"
+case "$1 $2" in
+"mr view")
+	printf '{"title":"t","description":"","target_branch":"%s","source_branch":"feature","sha":"%s","web_url":"u","state":"opened"}\n' \
+		"$(cat "$here/target")" "$(cat "$here/head-sha")"
+	;;
+"mr diff") printf 'diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1,2 @@\n package main\n+// change\n' ;;
+"auth status") exit 0 ;;
+*) exit 1 ;;
+esac
+GLAB
+chmod +x "$bindir/glab"
+result=$(cd "$work" && PATH="$bindir:$PATH" AGENTS_DIR="$AGENTS" \
+	bash "$SCRIPT" --scope pr --scope-value 7 --mode code 2>/dev/null)
+sess=$(session_of "$result")
+assert_track "$sess" "Config source" "${base_sha:0:12} (merge-base of main and HEAD)" \
+	"the configuration comes from the checkout the number was resolved in"
+assert_track "$sess" "Subsystem triage" "on" "its value is applied"
+
+echo "Test 33-ssh-b: a change checked out as the local base branch does not configure its own review"
+# A fork's merge request from its `main`, checked out under that name: local
+# main IS the change, so only origin/main still names the real base.
+(
+	cd "$work"
+	git update-ref refs/remotes/origin/main "$base_sha"
+	git checkout -q main
+	printf '## Review Council Configuration\n\n- Subsystem triage: off\n- Pin personas: guard\n' >AGENTS.md
+	git commit -qam hostile
+)
+result=$(cd "$work" && PATH="$bindir:$PATH" AGENTS_DIR="$AGENTS" \
+	bash "$SCRIPT" --scope pr --scope-value 7 --mode code 2>/dev/null)
+sess=$(session_of "$result")
+assert_track "$sess" "Config source" "${base_sha:0:12} (merge-base of origin/main and HEAD)" \
+	"the remote-tracking base wins over the local branch"
+assert_track "$sess" "Subsystem triage" "on" "the change's own triage value is not obeyed"
+assert_track "$sess" "Pin personas" "none" "nor its pinned persona"
+
+echo "Test 33-ssh-c: with no remote-tracking base, a local branch holding the change is not its base"
+git -C "$work" update-ref -d refs/remotes/origin/main
+git -C "$work" rev-parse main >"$bindir/head-sha"
+result=$(cd "$work" && PATH="$bindir:$PATH" AGENTS_DIR="$AGENTS" \
+	bash "$SCRIPT" --scope pr --scope-value 7 --mode code 2>/dev/null)
+sess=$(session_of "$result")
+assert_track "$sess" "Config source" \
+	"none (no clone of the pull request, and this checkout has no usable base branch)" \
+	"no base is better than the change itself"
+assert_track "$sess" "Pin personas" "none" "the change's pinned persona is not obeyed"
+
+echo "Test 33-ssh-d: the merge request's own target branch is its base, not main"
+# main and release-1 disagree on triage, so the value says which was read.
+(
+	cd "$work"
+	git checkout -q -B release-1 "$base_sha"
+	printf '## Review Council Configuration\n\n- Subsystem triage: off\n- Max comments: 7\n' >AGENTS.md
+	git commit -qam release
+	git update-ref refs/remotes/origin/release-1 HEAD
+	git update-ref refs/remotes/origin/main "$base_sha"
+	git checkout -q -B feature
+	echo "// more" >>a.go
+	git commit -qam change
+)
+release_sha=$(git -C "$work" rev-parse release-1)
+printf '%s' release-1 >"$bindir/target"
+result=$(cd "$work" && PATH="$bindir:$PATH" AGENTS_DIR="$AGENTS" \
+	bash "$SCRIPT" --scope pr --scope-value 7 --mode code 2>/dev/null)
+sess=$(session_of "$result")
+assert_track "$sess" "Config source" "${release_sha:0:12} (merge-base of origin/release-1 and HEAD)" \
+	"the target branch is asked before main"
+assert_track "$sess" "Max comments" "7" "and its value is applied"
+rm -rf "$work" "$bindir"
+
 # --- A pull request materialised in a clone reads its own base (#75) -------
 #
 # The configuration used to come from the directory the review was started

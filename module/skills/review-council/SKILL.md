@@ -1551,8 +1551,9 @@ is:
 - A PR or url reviewed in a separate clone: the commit the forge diffed
   against (`Base SHA`), read from that clone, wherever the run started. When
   the clone cannot supply it (a GitLab archive has no history, a clone
-  failed), a checkout of the same repository stands in (its merge-base with
-  the PR base); any other directory gives no project configuration.
+  failed), a checkout of the same repository stands in (merge-base of HEAD
+  with `origin/<base>`, else the local `<base>` unless it holds the PR head;
+  then the same for `main` and `master`); any other directory gives no project configuration.
 - `range`: the start of the range; for `A...B`, the merge-base of A and B.
 - A PR reviewed in place: the merge-base of HEAD with `origin/<base>`, else the
   local `<base>`.
